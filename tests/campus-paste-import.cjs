@@ -361,6 +361,39 @@ assert.deepEqual(paste.parseCourses('Name\tStudent ID\nExample Person\t123456\nC
     node('campus-paste-course').value = 'other';
     sandbox.window.handlePaste(pasteEvent);
     assert.equal(node('campus-paste-course').value, 'other', 'rich table paste respects the selected class');
+
+    const pasteModal = Object.assign(node('campus-paste-modal'), { id: 'campus-paste-modal' });
+    pasteModal.classList.contains = name => name !== 'hidden';
+    const originalQuerySelectorAll = sandbox.document.querySelectorAll;
+    sandbox.document.querySelectorAll = selector => selector === '#modal-container .modal-content'
+        ? [pasteModal] : originalQuerySelectorAll(selector);
+    const preview = node('campus-paste-preview');
+    preview.replaceChildren = () => { preview.innerHTML = ''; };
+    node('campus-paste-data').value = 'private school data';
+    preview.innerHTML = 'private preview';
+    app.schoolImportDraft = { privateData: true };
+    app.retainDeckEditorDraft = () => {};
+    app.closeModal();
+    assert.equal(node('campus-paste-data').value, '', 'closing the import dialog clears its pasted data');
+    assert.equal(preview.innerHTML, '', 'closing the import dialog clears its preview');
+    assert.equal(app.schoolImportDraft, null, 'closing the import dialog discards the import draft');
+
+    const nextModal = node('another-modal');
+    Object.assign(nextModal, { id: 'another-modal', setAttribute() {}, querySelector: () => null });
+    nextModal.classList.toggle = () => {};
+    nextModal.classList.remove = () => {};
+    const overlay = node('modal-container');
+    overlay.classList.contains = () => false;
+    overlay.classList.remove = () => {};
+    sandbox.document.querySelector = () => pasteModal;
+    sandbox.document.querySelectorAll = selector => selector === '#modal-container .modal-content'
+        ? [pasteModal, nextModal] : originalQuerySelectorAll(selector);
+    node('campus-paste-data').value = 'another private paste';
+    preview.innerHTML = 'another private preview';
+    app.schoolImportDraft = { privateData: true };
+    app.openModal('another-modal');
+    assert.equal(node('campus-paste-data').value, '', 'switching away from the import dialog clears its pasted data');
+    assert.equal(preview.innerHTML, '', 'switching away from the import dialog clears its preview');
 }
 
 console.log('Campus paste parsing: class matching, assignment scores/dates/categories, deduplication and ignored fields passed.');

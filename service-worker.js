@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studbud-shell-v248';
+const CACHE_NAME = 'studbud-shell-v249';
 let offlineNavigation = false;
 const PUBLIC_DEPENDENCIES = [
     'https://cdn.jsdelivr.net/npm/chart.js',
@@ -36,7 +36,6 @@ const APP_FILES = [
     './appDialogs.js',
     './flashcardEngine.js',
     './studyTracker.js',
-    './analyticsEngine.js',
     './practiceExamEngine.js',
     './nameModeration.js',
     './cloudSync.js',

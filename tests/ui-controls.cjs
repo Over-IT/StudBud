@@ -172,8 +172,12 @@ assert.match(html, /href="https:\/\/parkwaymo\.infinitecampus\.org\/campus\/port
     'the paste flow links to the Parkway student portal');
 assert.match(html, /Paste a whole grades, assignment or schedule page, or several tables together/,
     'one workflow accepts mixed school records');
-assert.match(html, /Review titles for personal details that cannot be identified automatically/,
+assert.match(html, /review free-text titles/,
     'privacy guidance does not promise perfect free-text identification');
+assert.match(html, /do not paste rosters or other students' names, IDs or grades/,
+    'the importer warns against importing data about other students');
+assert.match(html, /Closing this dialog clears the paste and preview/,
+    'the importer explains that its temporary data is cleared on close');
 assert.match(html, /Never paste passwords/);
 assert.match(html, /id="campus-paste-data"/);
 assert.doesNotMatch(html, /id="campus-paste-(?:assignments|courses)"/, 'separate textareas are replaced by one importer');

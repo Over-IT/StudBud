@@ -2221,6 +2221,9 @@
             const overlay = document.getElementById('modal-container');
             const modal = document.getElementById(modalId);
             if (!overlay || !modal) throw new Error('The requested dialog could not be opened.');
+            const activeModal = overlay.classList.contains('hidden')
+                ? null : document.querySelector('#modal-container .modal-content:not(.hidden)');
+            if (activeModal?.id === 'campus-paste-modal' && modalId !== activeModal.id) this.clearCampusPasteDraft();
             if (overlay.classList.contains('hidden')) {
                 this.modalReturnFocus = document.activeElement;
                 this.modalBackground = [...overlay.parentElement.children].filter(element => element !== overlay)
@@ -2243,6 +2246,12 @@
             target?.focus({ preventScroll: true });
         }
 
+        clearCampusPasteDraft() {
+            const paste = document.getElementById('campus-paste-data');
+            if (paste) paste.value = '';
+            this.invalidateSchoolImport();
+        }
+
         closeModal() {
             if (this.cardEditorReturnToDeck) {
                 this.cardEditorReturnToDeck = false;
@@ -2250,6 +2259,7 @@
                 this.openModal('deck-editor-modal');
                 return;
             }
+            const closingCampusPaste = document.getElementById('campus-paste-modal')?.classList.contains('hidden') === false;
             this.retainDeckEditorDraft();
             this.deckEditorDraft = null;
             this.cardBrowserDeckId = null;
@@ -2259,6 +2269,7 @@
             document.querySelectorAll('#modal-container .modal-content').forEach(modal => {
                 modal.classList.add('hidden');
             });
+            if (closingCampusPaste) this.clearCampusPasteDraft();
             this.modalBackground?.forEach(({ element, inert }) => { element.inert = inert; });
             this.modalBackground = null;
             if (this.modalReturnFocus?.isConnected) this.modalReturnFocus.focus({ preventScroll: true });
@@ -10372,7 +10383,7 @@
             const label = type === 'deck' ? 'flashcard set' : 'player';
             overlay.innerHTML = `<form>
                 <h2 id="report-title"><i class="fas fa-flag" aria-hidden="true"></i> ${content ? `Report ${label}` : type === 'privacy' ? 'Private data request' : 'Report a problem'}</h2>
-                <p class="settings-hint">${type === 'privacy' ? 'Ask about access, correction, deletion or another account-data concern. Only administrators can review data requests. Sign in to your account to send one. Never include your password, grades or student records.' : `${content ? `${this.escapeHTML(name || 'This item')} will be reviewed by staff.` : 'Tell us about a bug, player behavior, or another concern.'} Reports are private to staff, not posted publicly. Guests can report too.`} Sending requires an internet connection.</p>
+                <p class="settings-hint">${type === 'privacy' ? 'Ask about access, correction, deletion or another account-data concern. Only administrators can review data requests. Sign in to your account to send one. Never include your password, grades or student records.' : `${content ? `${this.escapeHTML(name || 'This item')} will be reviewed by staff.` : 'Tell us about a bug, player behavior, or another concern.'} Reports are private to staff, not posted publicly. Guests can report too. Do not include passwords, student records, names, IDs, contact details or other sensitive information.`} Sending requires an internet connection.</p>
                 ${content ? `<fieldset class="report-reasons"><legend>What's wrong?</legend>${reasons.map(([value, text], index) => `<label><input type="radio" name="reason" value="${value}"${index === 0 ? ' checked' : ''}> ${text}</label>`).join('')}</fieldset>`
                     : `<label for="report-category">Report type<select id="report-category" name="category"><option value="bug">Bug or broken feature</option><option value="player">Player behavior</option><option value="other">Other concern or feedback</option><option value="privacy"${type === 'privacy' ? ' selected' : ''}>Private account / data request (administrators only)</option></select></label>
                     <label for="report-username" class="hidden" id="report-player-field">Player username<input id="report-username" name="username" maxlength="50" autocomplete="off" placeholder="Their exact StudBud username"></label>
