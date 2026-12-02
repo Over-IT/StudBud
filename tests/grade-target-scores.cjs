@@ -28,6 +28,23 @@ vm.runInContext(source.slice(source.indexOf('    function localDateKey'), source
 const app = sandbox.app;
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`);
 const course = { code: 'math', title: '<Math>', credits: 1, categories: [] };
+assert.deepEqual({ ...app.calculateFinalExamScore(80, 84, 20) }, { status: 'attainable', requiredScore: 100 });
+assert.deepEqual({ ...app.calculateFinalExamScore(80, 85, 20) }, { status: 'impossible', requiredScore: 105 });
+assert.equal(app.calculateFinalExamScore(100, 80, 20).status, 'already-secured');
+assert.equal(app.calculateFinalExamScore(80, 84, 0).status, 'impossible');
+assert.equal(app.calculateFinalExamScore(85, 84, 0).status, 'already-secured');
+assert.equal(app.calculateFinalExamScore(80, 84, 101).status, 'invalid');
+for (const value of [NaN, Infinity, -1, 101]) {
+    assert.equal(app.calculateFinalExamScore(value, 80, 20).status, 'invalid');
+}
+node('finals-current-grade').value = '80';
+node('finals-target-grade').value = '84';
+node('finals-exam-weight').value = '20';
+app.updateFinalsCalculator();
+assert.equal(node('finals-calculator-result').textContent, 'You need at least 100.00% on the final.');
+node('finals-exam-weight').value = '101';
+app.updateFinalsCalculator();
+assert.match(node('finals-calculator-result').textContent, /percentages from 0 to 100/);
 const scored = (id, earned, maxPoints, extra = {}) => ({
     id, courseCode: 'math', title: id, graded: true, pointsEarned: earned, maxPoints, ...extra
 });

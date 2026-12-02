@@ -6,7 +6,7 @@ A student home base for planning schoolwork, studying flashcards and playing stu
 
 ## What you can do
 
-- **Plan:** manage classes, grades, assignments, schedules and a daily work plan.
+- **Plan:** manage classes, grades, assignments, schedules and a daily work plan; calculate the final-exam score needed for a course-grade goal.
 - **Study:** create or discover flashcard sets, practice for tests and track study time.
 - **Play:** use your cards in solo or multiplayer games and customize your character.
 - **Share:** publish sets or send a snapshot to a Bud without publishing it.

@@ -1563,6 +1563,9 @@
                 if (event.target.matches('#grade-scenario-assignment-form [name="pointsEarned"], #grade-scenario-assignment-form [name="maxPoints"]')) {
                     this.updateScenarioScorePreview();
                 }
+                if (event.target.matches('#finals-current-grade, #finals-target-grade, #finals-exam-weight')) {
+                    this.updateFinalsCalculator();
+                }
                 if (event.target.matches('#assignment-search')) this.renderAssignments();
                 if (event.target.matches('#my-deck-search')) this.renderDecks();
                 if (event.target.matches('#my-deck-sort')) {
@@ -2989,6 +2992,42 @@
 
         categoryWeightLabel(course, category) {
             return category.excluded ? 'Excluded' : this.usesCategoryWeights(course) ? `${Number(category.weight || 0).toFixed(2)}%` : 'Unweighted';
+        }
+
+        calculateFinalExamScore(currentGrade, targetGrade, examWeight) {
+            if (![currentGrade, targetGrade, examWeight].every(Number.isFinite)
+                || currentGrade < 0 || currentGrade > 100
+                || targetGrade < 0 || targetGrade > 100
+                || examWeight < 0 || examWeight > 100) return { status: 'invalid' };
+            if (examWeight === 0) {
+                return { status: currentGrade >= targetGrade ? 'already-secured' : 'impossible' };
+            }
+            const requiredScore = (targetGrade - currentGrade * (1 - examWeight / 100)) / (examWeight / 100);
+            if (requiredScore <= 0) return { status: 'already-secured', requiredScore: 0 };
+            if (requiredScore > 100) return { status: 'impossible', requiredScore };
+            return { status: 'attainable', requiredScore };
+        }
+
+        updateFinalsCalculator() {
+            const result = document.getElementById('finals-calculator-result');
+            const fields = ['finals-current-grade', 'finals-target-grade', 'finals-exam-weight']
+                .map(id => document.getElementById(id).value.trim());
+            if (fields.some(value => value === '')) {
+                result.textContent = 'Enter all three percentages to calculate the score you need.';
+                return;
+            }
+            const calculation = this.calculateFinalExamScore(...fields.map(Number));
+            if (calculation.status === 'invalid') {
+                result.textContent = 'Use percentages from 0 to 100 for all three fields.';
+            } else if (calculation.status === 'already-secured') {
+                result.textContent = 'Your target is already secured, even with a 0% on the final.';
+            } else if (calculation.status === 'impossible') {
+                result.textContent = calculation.requiredScore === undefined
+                    ? 'This final has no weight in the course grade, so it cannot raise your current grade to the target.'
+                    : `You would need ${calculation.requiredScore.toFixed(2)}% on the final, which is above 100%.`;
+            } else {
+                result.textContent = `You need at least ${calculation.requiredScore.toFixed(2)}% on the final.`;
+            }
         }
 
         isGradeBearingItem(course, item) {

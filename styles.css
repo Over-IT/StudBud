@@ -5062,6 +5062,13 @@ progress::-webkit-progress-value { background: var(--accent-primary); border-rad
 .grade-target-guidance { display: grid; gap: 10px; margin-top: 12px; }
 .grade-target-guidance > p, .grade-score-item > p { margin: 0; }
 .grade-target-guidance > small, .grade-score-item > small { color: var(--text-secondary); line-height: 1.5; }
+.finals-calculator { margin-top: var(--spacing-lg); }
+.finals-calculator .view-header { margin-bottom: var(--spacing-sm); }
+.finals-calculator .settings-hint { margin: 0 0 var(--spacing-md); }
+.finals-calculator-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--spacing-md); }
+.finals-calculator-fields label { display: grid; gap: 6px; color: var(--text-secondary); font-size: .9rem; }
+.finals-calculator-fields input { width: 100%; min-height: 44px; }
+.finals-calculator-result { margin: var(--spacing-md) 0 0; font-weight: 700; }
 .grade-score-item { padding: 14px 0; border-bottom: 1px solid var(--border-glass); }
 .grade-score-item > strong, .grade-score-item > small { display: block; margin-bottom: 6px; }
 .grade-score-item > button { margin-top: 10px; }
