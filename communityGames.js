@@ -1024,6 +1024,14 @@
             return data;
         }
 
+        async setGameTeams(roomCode, teams) {
+            const { data, error } = await (await this.gameClient()).rpc('studbud_set_game_teams', {
+                p_code: roomCode, p_teams: teams
+            });
+            if (error) throw new Error(`Could not save teams. Apply the latest Supabase setup if this function is missing. ${error.message}`);
+            return data;
+        }
+
         async getCards(roomCode) {
             const { data, error } = await (await this.gameClient()).rpc('studbud_get_game_cards', { p_code: roomCode });
             if (error) throw new Error(`Could not load questions: ${error.message}`);

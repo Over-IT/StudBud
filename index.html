@@ -861,7 +861,17 @@
                                         <div><h3 id="multiplayer-flow-heading">Choose a live game</h3><p id="multiplayer-flow-subheading">Correct answers power your game.</p></div>
                                         <span id="multiplayer-identity-badge" class="community-badge">Player</span>
                                     </div>
-                                    <div class="multiplayer-mode-picker" role="group" aria-label="Choose a game mode">
+                                    <section class="multiplayer-mode-category" aria-labelledby="question-games-heading">
+                                    <div class="mode-category-heading"><h4 id="question-games-heading">Question games</h4><p>Focus on answering, with points and surprises.</p></div>
+                                    <div class="multiplayer-mode-picker" role="group" aria-label="Question games">
+                                        <button type="button" class="multiplayer-mode" data-mode="classic"><canvas class="mode-preview-canvas" data-preview-mode="classic" aria-hidden="true"></canvas><strong>Quiz Sprint</strong><small>Answer correctly to climb the leaderboard</small></button>
+                                        <button type="button" class="multiplayer-mode" data-mode="rush"><canvas class="mode-preview-canvas" data-preview-mode="rush" aria-hidden="true"></canvas><strong>Treasure Quiz</strong><small>Win random rewards and steal from rivals</small></button>
+                                        <button type="button" class="multiplayer-mode" data-mode="survival"><canvas class="mode-preview-canvas" data-preview-mode="survival" aria-hidden="true"></canvas><strong>Team Race</strong><small>Random teams race to answer together</small></button>
+                                    </div>
+                                    </section>
+                                    <section class="multiplayer-mode-category" aria-labelledby="action-games-heading">
+                                    <div class="mode-category-heading"><h4 id="action-games-heading">Action games</h4><p>Answer to power movement, strategy and challenges.</p></div>
+                                    <div class="multiplayer-mode-picker" role="group" aria-label="Action games">
                                         <button type="button" class="multiplayer-mode selected" data-mode="skyline"><canvas class="mode-preview-canvas" data-preview-mode="skyline" aria-hidden="true"></canvas><strong>Escape to Space</strong><small>Parkour from the city up to space</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="river"><canvas class="mode-preview-canvas" data-preview-mode="river" aria-hidden="true"></canvas><strong>River Fishing</strong><small>Steer a boat and catch fish</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="market"><canvas class="mode-preview-canvas" data-preview-mode="market" aria-hidden="true"></canvas><strong>Package Delivery</strong><small>Deliver packages, dodge cars</small></button>
@@ -871,6 +881,7 @@
                                         <button type="button" class="multiplayer-mode" data-mode="defense"><canvas class="mode-preview-canvas" data-preview-mode="defense" aria-hidden="true"></canvas><strong>Team Tower Defense</strong><small>Build, upgrade and send enemies · 1v1 or teams</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="chess"><canvas class="mode-preview-canvas" data-preview-mode="chess" aria-hidden="true"></canvas><strong>Question Chess</strong><small>1v1: answer for a move, win by checkmate</small></button>
                                     </div>
+                                    </section>
                                     <div class="hosted-game-setup">
                                     <form id="host-game-form" class="hosted-game-form">
                                         <h4>Host a room</h4>
@@ -934,7 +945,7 @@
                                 <section id="hosted-game-room" class="hosted-game-room hidden" aria-live="polite">
                                     <div class="hosted-room-heading">
                                         <div><h4 id="hosted-room-title">Game room</h4><p id="hosted-room-meta"></p></div>
-                                        <div class="hosted-room-code"><span>Room code</span><strong id="hosted-room-code"></strong><button id="copy-hosted-room-code-btn" class="secondary-btn" type="button" data-action="copy-hosted-room-code" aria-label="Copy room code"><i class="fas fa-copy" aria-hidden="true"></i> Copy</button></div>
+                                        <div class="hosted-room-code"><span>Join at <a href="/join/" target="_blank" rel="noopener">StudBud /join</a> with code</span><strong id="hosted-room-code"></strong><button id="copy-hosted-room-code-btn" class="secondary-btn" type="button" data-action="copy-hosted-room-code" aria-label="Copy room code"><i class="fas fa-copy" aria-hidden="true"></i> Copy</button></div>
                                     </div>
                                     <p id="hosted-room-status" class="hosted-room-status"></p>
                                     <p id="hosted-mode-note" class="hosted-mode-note hidden">Host screen · not playing. Keep it open to run the match. To play too, use <a href="/join/" target="_blank" rel="noopener">guest join</a> in a private window.</p>
@@ -947,6 +958,7 @@
                                         <canvas id="multiplayer-room-canvas" width="900" height="360" aria-label="Animated live game arena"></canvas>
                                         <div id="multiplayer-scene-feed" class="multiplayer-scene-feed" aria-live="polite"></div>
                                     </div>
+                                    <p id="hosted-team-note" class="settings-hint hidden">The host can assign or shuffle teams before starting. Each team needs at least one player.</p>
                                     <details id="hosted-leaderboard" class="hosted-leaderboard" open>
                                         <summary><i class="fas fa-ranking-star"></i> <span id="hosted-leaderboard-title">Players</span> <span id="hosted-leaderboard-count"></span></summary>
                                         <ol id="hosted-room-players" class="hosted-room-players"></ol>
@@ -954,6 +966,7 @@
                                     <div id="hosted-podium" class="hosted-podium hidden"></div>
                                     <div class="hosted-room-actions">
                                         <button id="hosted-mode-btn" class="secondary-btn hidden" type="button" aria-pressed="false">Host screen (no playing)</button>
+                                        <button id="hosted-shuffle-teams-btn" class="secondary-btn hidden" type="button" data-action="hosted-shuffle-teams">Shuffle teams</button>
                                         <button id="hosted-start-btn" class="primary-btn hidden" type="button">Start game</button>
                                         <button id="hosted-finish-btn" class="secondary-btn hidden" type="button">End game</button>
                                         <button id="hosted-leave-btn" class="secondary-btn" type="button">Leave room</button>

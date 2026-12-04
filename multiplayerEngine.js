@@ -3,7 +3,7 @@
 
     const TAU = Math.PI * 2;
     const GAME_GOALS = {
-        skyline: 'Climb switchbacks to the summit; lower platforms can catch a fall',
+        skyline: 'Reach the summit',
         duel: 'Stay alone on the glowing hill to earn time. Knock rivals off to clear it.',
         river: 'Catch valuable fish and avoid river hazards',
         market: 'Deliver packages to marked destinations',
@@ -13,7 +13,10 @@
         crypto: 'Grow your portfolio by trading and mining',
         frenzy: 'Catch fish to build the most valuable haul',
         fishing: 'Catch fish to build the most valuable haul',
-        hack: 'Hack terminals to earn the most payouts'
+        hack: 'Hack terminals to earn the most payouts',
+        classic: 'Answer questions to earn points',
+        rush: 'Answer questions to collect treasure',
+        survival: 'Race together to 20 correct answers'
     };
     const sfx = (name, gap, volume) => { if (window.StudBudArcade?.previewDepth > 0) return; try { window.StudBudSfx?.play(name, 'game', gap, volume); } catch (error) { /* audio is optional */ } };
     const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -580,6 +583,7 @@
             this.isHost = Boolean(options.isHost);
             this.spectator = this.isHost && Boolean(this.room.state?.host_spectator);
             this.onToggleHostMode = options.onToggleHostMode;
+            this.onKickPlayer = options.onKickPlayer;
             this.spectatorAuto = true;
             this.spectatorClock = 0;
             this.onLeave = options.onLeave;
@@ -650,6 +654,7 @@
             const Game = (window.StudBudArcade.games[this.mode]) || window.StudBudArcade.games.skyline;
             this.buildDom();
             this.game = new Game(this);
+            this.overlay.classList.toggle('mpg-question-game', Boolean(this.game.questionGame));
             const objective = this.overlay.querySelector('.mpg-objective');
             if (objective) {
                 const goal = this.mode === 'shooter' ? `Eliminate ${this.game.multiplayer ? 'opponents' : 'drones'} to score`
@@ -686,7 +691,7 @@
                 const cos = playerCosmetics(player), assigned = defaults.get(player.id);
                 if (assigned) cos.color = assigned;
                 Object.assign(info, {
-                    id: player.id, nickname: player.nickname, username: player.username, score: Number(player.score || 0), color: assigned || playerColor(player), avatar: player.avatar,
+                    id: player.id, nickname: player.nickname, username: player.username, score: Number(player.score || 0), correct: Number(player.correct_count || 0), color: assigned || playerColor(player), avatar: player.avatar,
                     cos
                 });
                 this.roster.set(player.id, info);
@@ -799,7 +804,7 @@
                     startAt: this.matchStartAt, ex: this.game.net().ex, ev: ev.filter(event => event.k === 'td-error') });
                 return;
             }
-            const body = { t: 's', id: this.user.id, s: Math.round(this.score), g: Math.round(this.goal), q: this.answered,
+            const body = { t: 's', id: this.user.id, s: Math.round(this.score), g: Math.round(this.goal), q: this.answered, c: this.correct,
                 d: this.done ? 1 : 0, ft: this.finishMs, ready: Boolean(this.cardsReady), startAt: this.isHost ? this.matchStartAt : undefined, ...this.game.net() };
             // Idle players (nothing changed, no events) drop to a heartbeat, cutting realtime traffic for parked or answering players.
             const sig = JSON.stringify(body), nowMs = Date.now();
@@ -828,7 +833,7 @@
             r.name = info.nickname; r.color = info.color; r.cos = info.cos;
             r.tx = p.x; r.ty = p.y; r.vx = p.vx || 0; r.vy = p.vy || 0; r.f = p.f || 0; r.a = p.a || 0;
             r.hp = p.hp; r.ex = p.ex || {};
-            r.score = p.s || 0; r.goal = p.g || 0; r.answered = p.q || 0; r.done = p.d; r.ft = p.ft || 0;
+            r.score = p.s || 0; r.goal = p.g || 0; r.answered = p.q || 0; r.correct = p.c; r.done = p.d; r.ft = p.ft || 0;
             r.seen = performance.now();
             r.networkAge = Number.isFinite(p.sentAt) ? clamp((Date.now() - p.sentAt) / 1000, 0, .15) : 0;
             r.networked = true;
@@ -1224,7 +1229,7 @@
                     if (this.question) {
                         if (e.code === 'Escape') { this.skipQuestion(); e.preventDefault(); return; }
                         if (e.code === 'Tab') {
-                            const buttons = [...this.overlay.querySelector('.mpg-question').querySelectorAll('button')];
+                            const buttons = [...this.overlay.querySelector('.mpg-question').querySelectorAll('button, summary')].filter(el => el.offsetWidth && el.offsetHeight && !el.disabled);
                             const index = buttons.indexOf(document.activeElement);
                             buttons[(index + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]?.focus();
                             e.preventDefault(); return;
@@ -1322,12 +1327,45 @@
             this.overlay.addEventListener('change', e => {
                 if (e.target.dataset.testBiome !== undefined) this.teleportTestBiome(Number(e.target.value));
                 if (e.target.dataset.testEnergy !== undefined || e.target.dataset.testReward !== undefined) this.updateTestEnergy(e.target);
+                if (e.target.classList?.contains('mpg-spectator-select') && this.roster.has(e.target.value)) {
+                    this.spectatorId = e.target.value;
+                    this.spectatorAuto = false;
+                    this.spectatorClock = 0;
+                    const auto = this.overlay.querySelector('.mpg-spectator-auto');
+                    auto.setAttribute('aria-pressed', 'false');
+                    auto.textContent = 'Auto camera: off';
+                }
             });
             this.overlay.addEventListener('click', e => {
                 const target = e.target.closest('button');
                 if (!target) return;
                 if (target.dataset.q !== undefined && !target.classList.contains('mpg-qbtn')) this.answerQuestion(Number(target.dataset.q));
                 else if (target.classList.contains('mpg-q-skip')) this.skipQuestion();
+                else if (target.classList.contains('mpg-q-leave')) this.overlay.querySelector('.mpg-leave').click();
+                else if (target.classList.contains('mpg-q-end')) this.hostEnd();
+                else if (target.dataset.kickPlayer) {
+                    const id = target.dataset.kickPlayer;
+                    if (!this.isHost || this.practice || !this.roster.has(id) || id === this.room.host_id || this.kickPending) return;
+                    this.kickError = '';
+                    if (this.kickConfirm !== id) {
+                        const list = target.closest('.mpg-host-players');
+                        this.kickConfirm = id;
+                        this.updateHud();
+                        [...list.querySelectorAll('[data-kick-player]')].find(button => button.dataset.kickPlayer === id)?.focus();
+                    } else {
+                        this.kickPending = id;
+                        this.updateHud();
+                        Promise.resolve().then(() => this.onKickPlayer(id)).catch(error => {
+                            console.error('[Arcade] Could not remove player:', error);
+                            this.kickError = error.message || 'Could not remove player. Try again.';
+                            this.toast(this.kickError, '#f87171');
+                        }).finally(() => {
+                            this.kickPending = null;
+                            this.kickConfirm = null;
+                            if (!this.destroyed) this.updateHud();
+                        });
+                    }
+                }
                 else if (target.classList.contains('mpg-recharge') || target.classList.contains('mpg-qbtn')) this.recharge();
                 else if (target.classList.contains('mpg-hud-toggle')) {
                     this.setHudCollapsed(!this.overlay.classList.contains('hud-collapsed'));
@@ -1410,7 +1448,8 @@
                     <div class="mpg-chip"><strong class="mpg-name"></strong><span class="mpg-goal"></span>${this.testing ? `<small class="mpg-practice-indicator">Staff testing · ${this.limitedTestEnergy ? 'limited' : 'infinite'} resources</small>` : this.practice ? '<small class="mpg-practice-indicator">Singleplayer</small>' : ''}</div>
                     <div class="mpg-timer"></div>
                     <div class="mpg-actions">
-                        ${this.isHost && !this.practice ? `<button type="button" class="mpg-host-mode" aria-pressed="${this.spectator}">${this.spectator ? 'Switch to play' : 'Host screen'}</button>` : ''}
+                        ${this.isHost && !this.practice && this.mode !== 'survival' ? `<button type="button" class="mpg-host-mode" aria-pressed="${this.spectator}">${this.spectator ? 'Switch to play' : 'Host screen'}</button>` : ''}
+                        ${this.isHost && !this.practice && this.onKickPlayer ? '<details class="mpg-audio-settings"><summary aria-label="Manage players" title="Manage players"><i class="fas fa-users" aria-hidden="true"></i><span class="mpg-label">Players</span></summary><div class="mpg-audio-panel mpg-host-players"></div></details>' : ''}
                         ${this.isHost && !this.practice && this.room.goal_type === 'time' && !['chess', 'defense'].includes(this.mode) ? `<details class="mpg-audio-settings"><summary aria-label="Add time"><i class="fas fa-clock" aria-hidden="true"></i><span class="mpg-label">Add time</span></summary><div class="mpg-audio-panel">
                             <label>Minutes to add <input class="mpg-add-minutes" type="number" min="1" max="60" step="1" value="1"></label>
                             <small>Maximum match length: 60 minutes.</small>
@@ -1450,6 +1489,7 @@
                     ${this.spectator ? `<section class="mpg-host-banner" aria-label="Host screen">
                         <div><small>JOIN AT ${esc(window.location?.host || 'StudBud')}/join</small><strong>${esc(this.code)}</strong></div>
                         <div><b>HOST SCREEN · NOT PLAYING</b><p class="mpg-watching" role="status"></p>
+                        <label>Watch player <select class="mpg-spectator-select" aria-label="Watch player"></select></label>
                         <button type="button" class="mpg-spectator-next">Next player</button>
                         <button type="button" class="mpg-spectator-auto" aria-pressed="true">Auto camera: on</button>
                         <details><summary>Play on another device / window</summary><p>Open <a href="/join/" target="_blank" rel="noopener">Guest join</a> in a private window or another browser and enter this code. Normal signed-in tabs share this host identity. Keep this host screen connected.</p></details></div>
@@ -1472,12 +1512,16 @@
                     <div class="mpg-q-card">
                         <div class="mpg-q-duel hidden" aria-live="assertive"><i class="fas fa-bolt"></i><strong>DUEL</strong><span>First correct answer wins</span></div>
                         <small>Question</small>
+                        <div class="mpg-q-game-status"><strong></strong><span></span><small class="mpg-q-team"></small></div>
                         <div class="mpg-study-time"><span class="focus-time-display">00:00</span> active study · <span class="auto-study-state">Automatic</span></div>
                         <div class="mpg-q-timer hidden" aria-hidden="true"><i></i></div>
                         <h3 class="mpg-q-prompt"></h3>
                         <div class="mpg-q-options"></div>
                         <p class="mpg-q-result" role="status"></p>
                         <button type="button" class="mpg-q-skip">Skip</button>
+                        ${this.isHost && !this.practice && this.onKickPlayer && ['classic', 'rush', 'survival'].includes(this.mode) ? '<details class="mpg-question-manage"><summary>Manage players</summary><div class="mpg-host-players"></div></details>' : ''}
+                        ${this.isHost && !this.practice && ['classic', 'rush', 'survival'].includes(this.mode) ? '<button type="button" class="mpg-q-end">End match for everyone</button>' : ''}
+                        <button type="button" class="mpg-q-leave">${this.testing ? 'Close test' : this.practice ? 'End game' : 'Leave room'}</button>
                     </div>
                 </div>
                 <div class="mpg-results hidden" role="dialog" aria-modal="true" aria-label="Match results"></div>`;
@@ -1879,12 +1923,17 @@
             setText(o.querySelector('.mpg-name'), this.game.title || '');
             setText(o.querySelector('.mpg-goal'), this.spectator
                 ? this.mode === 'defense' ? `BLUE ${this.game.health[0]} HP · RED ${this.game.health[1]} HP · ${this.game.waveStatusText()}`
+                    : this.game.teamRace ? this.game.teamScoreText()
                     : 'Live leaderboard · no host score or coins'
                 : this.game.goalText());
             if (this.spectator) {
                 const info = this.roster.get(this.spectatorId);
                 const live = this.remotes.has(this.spectatorId);
                 setText(o.querySelector('.mpg-watching'), info ? `${live ? 'Watching' : 'Waiting for live view of'} ${info.nickname}` : 'Waiting for players to join…');
+                const select = o.querySelector('.mpg-spectator-select');
+                const options = [...this.roster.values()].map(player => `<option value="${esc(player.id)}">${esc(player.nickname)}</option>`).join('');
+                if (select.innerHTML !== options) select.innerHTML = options;
+                select.value = this.spectatorId || '';
             }
             const objective = this.game.scoreGoal === false;
             const scoreBox = o.querySelector('.mpg-score');
@@ -1896,6 +1945,15 @@
             const left = !this.practice && this.countdown > 0 && this.room.goal_type === 'time'
                 ? Number(this.room.time_limit_seconds) * 1000 : Math.max(0, this.deadline - clock);
             const countdownTimer = this.practice ? Number.isFinite(this.deadline) : this.room.goal_type === 'time';
+            const questionStatus = o.querySelector('.mpg-q-game-status');
+            if (this.game.questionGame && questionStatus) {
+                const standings = this.standings();
+                const rank = standings.findIndex(row => row.id === this.user.id) + 1;
+                setText(questionStatus.querySelector('strong'), this.game.teamRace ? 'Team Race' : `${Math.round(this.score).toLocaleString()} pts · #${rank}/${standings.length}`);
+                setText(questionStatus.querySelector('span'), countdownTimer && Number.isFinite(left)
+                    ? `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}` : 'No time limit');
+                setText(questionStatus.querySelector('.mpg-q-team'), this.game.teamRace ? this.game.teamStatus(standings) : '');
+            }
             setText(o.querySelector('.mpg-timer'), countdownTimer && Number.isFinite(left)
                 ? `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
                 : `${Math.floor(this.t / 60)}:${String(Math.floor(this.t) % 60).padStart(2, '0')}`);
@@ -1914,7 +1972,18 @@
                 diagnostics.textContent = `Mode: ${this.mode}\nSeed: ${this.seed}\nTime: ${this.t.toFixed(1)}s\nFPS: ${this.fpsReadout}\nPlayers: ${this.roster.size}\nPosition: ${position}\nResources: infinite\nScore: ${Math.round(this.score)}\nObjective: ${Math.round(this.goal)}${this.mode === 'skyline' ? `\nFly speed: ${this.testFlySpeed || 600} units/s\nCheckpoint: ${this.game.cp.id + 1}/${this.game.checkpoints.length}\nSolids: ${this.game.solids.length}\nMachines: ${this.game.drills.length}` : ''}`;
             }
             const boardMarkup = this.standings().slice(0, this.spectator ? 16 : 6).map((row, i) =>
-                `<li class="${row.id === this.user.id ? 'me' : ''}">${avatarMarkup(row, 'mpg-player-avatar')}<span>${i + 1}. ${esc(row.n)} ${accountTagMarkup(row.username, row.tags)}</span><b>${this.valueText(row)}</b></li>`).join('');
+                `<li class="${row.id === this.user.id ? 'me' : ''}">${avatarMarkup(row, 'mpg-player-avatar')}<span>${i + 1}. ${esc(row.n)}${row.team === 0 ? ' · Blue' : row.team === 1 ? ' · Red' : ''} ${accountTagMarkup(row.username, row.tags)}</span><b>${this.valueText(row)}</b></li>`).join('');
+            if (this.isHost && !this.practice && this.onKickPlayer) {
+                const players = [...this.roster.values()].filter(player => player.id !== this.room.host_id);
+                const markup = (players.map(player => `<div><span>${esc(player.nickname)}</span><button type="button" data-kick-player="${esc(player.id)}" ${this.kickPending ? 'disabled' : ''}>${this.kickConfirm === player.id ? 'Confirm remove' : 'Remove'}</button></div>`).join('') || '<p>No other players.</p>')
+                    + (this.kickError ? `<p role="status">${esc(this.kickError)}</p>` : '');
+                for (const list of o.querySelectorAll('.mpg-host-players')) {
+                    if (list.hostPlayersMarkup !== markup) {
+                        list.innerHTML = markup;
+                        list.hostPlayersMarkup = markup;
+                    }
+                }
+            }
             if (boardMarkup !== this.lastBoardMarkup) {
                 o.querySelector('.mpg-board').innerHTML = boardMarkup;
                 this.lastBoardMarkup = boardMarkup;
@@ -2010,7 +2079,7 @@
                     </div>`;
                 }).join('')}</div>` : ''}
                 <h3 class="mpg-standings-heading">Final standings</h3>
-                <ol aria-label="Final standings">${rows.map(row => `<li class="${row.id === this.user.id ? 'me' : ''}"><span class="rank">${rows.findIndex(other => this.sameRank(other, row)) + 1}</span>${avatarMarkup(row, 'mpg-player-avatar')}<strong>${esc(row.n)} ${accountTagMarkup(row.username, row.tags)}</strong><b>${this.valueText(row)}</b><em>${!this.user.is_anonymous && this.rewards && (!this.practice || row.id === this.user.id) ? `+${Number(this.rewards[row.id] || 0)} coins` : ''}</em></li>`).join('')}</ol>
+                <ol aria-label="Final standings">${rows.map(row => `<li class="${row.id === this.user.id ? 'me' : ''}"><span class="rank">${rows.findIndex(other => this.sameRank(other, row)) + 1}</span>${avatarMarkup(row, 'mpg-player-avatar')}<strong>${esc(row.n)}${row.team === 0 ? ' · Blue' : row.team === 1 ? ' · Red' : ''} ${accountTagMarkup(row.username, row.tags)}</strong><b>${this.valueText(row)}</b><em>${!this.user.is_anonymous && this.rewards && (!this.practice || row.id === this.user.id) ? `+${Number(this.rewards[row.id] || 0)} coins` : ''}</em></li>`).join('')}</ol>
                 <p class="mpg-accuracy">${this.answered ? `${Math.round(this.correct / this.answered * 100)}% correct` : 'No answers submitted'} · ${this.correct} correct · ${Math.max(0, this.answered - this.correct)} incorrect · ${this.answered} answered</p>
                 <details class="mpg-summary"><summary>Full game summary</summary>
                     <p>${Math.round(this.t)} seconds played · ${(this.questionHistory || []).filter(answer => answer.correct === null).length} skipped</p>

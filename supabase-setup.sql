@@ -1699,6 +1699,14 @@ begin
     v_players := v_room.state -> 'players';
     if jsonb_array_length(v_players) < 2 then raise exception 'At least two players are needed to start.'; end if;
     if v_room.mode = 'chess' and jsonb_array_length(v_players) <> 2 then raise exception 'Chess requires exactly two players.'; end if;
+    if v_room.mode in ('defense', 'survival') and jsonb_typeof(v_room.state -> 'team_assignments') = 'object' then
+        if exists (select 1 from jsonb_array_elements(v_players) p
+            where coalesce(v_room.state -> 'team_assignments' -> (p ->> 'id'), 'null'::jsonb) not in ('0'::jsonb, '1'::jsonb))
+            or not exists (select 1 from jsonb_array_elements(v_players) p where v_room.state -> 'team_assignments' -> (p ->> 'id') = '0'::jsonb)
+            or not exists (select 1 from jsonb_array_elements(v_players) p where v_room.state -> 'team_assignments' -> (p ->> 'id') = '1'::jsonb) then
+            raise exception 'Assign every player and put at least one player on each team before starting.';
+        end if;
+    end if;
 
     update public.studbud_game_rooms
     set status = 'playing',
@@ -1715,6 +1723,7 @@ begin
             'staff_test', coalesce((v_room.state ->> 'staff_test')::boolean, false),
             'limited_test_energy', coalesce((v_room.state ->> 'limited_test_energy')::boolean, false),
             'allow_late_join', coalesce((v_room.state ->> 'allow_late_join')::boolean, false),
+            'team_assignments', v_room.state -> 'team_assignments',
             'seed', v_room.state -> 'seed',
             'question_index', 0,
             'question_reward', coalesce((v_room.state ->> 'question_reward')::integer, 20),
@@ -1729,13 +1738,45 @@ begin
     if v_room.mode = 'defense' then
         update public.studbud_game_rooms
         set state = jsonb_set(state, '{defense_teams}', (
-            select jsonb_object_agg(player ->> 'id', (n - 1) % 2)
+            select jsonb_object_agg(player ->> 'id', coalesce(v_room.state -> 'team_assignments' -> (player ->> 'id'), to_jsonb((n - 1) % 2)))
             from jsonb_array_elements(v_players) with ordinality c(player, n)
         )) where id = v_room.id returning * into v_room;
     end if;
     return public.studbud_game_room_view(v_room);
 end;
 $$;
+
+create or replace function public.studbud_set_game_teams(p_code text, p_teams jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    v_room public.studbud_game_rooms%rowtype;
+begin
+    select * into v_room from public.studbud_game_rooms
+    where room_code = upper(btrim(p_code)) and expires_at > now() for update;
+    if not found or v_room.host_id is distinct from auth.uid() then raise exception 'Only the host can assign teams.'; end if;
+    if v_room.status <> 'waiting' or v_room.mode not in ('defense', 'survival') then
+        raise exception 'Teams can only be changed before a team game starts.';
+    end if;
+    if jsonb_typeof(p_teams) is distinct from 'object' then raise exception 'Invalid team assignments.'; end if;
+    if exists (select 1 from jsonb_each(p_teams) t
+        where t.value not in ('0'::jsonb, '1'::jsonb)
+            or not exists (select 1 from jsonb_array_elements(v_room.state -> 'players') p where p ->> 'id' = t.key))
+        or exists (select 1 from jsonb_array_elements(v_room.state -> 'players') p
+            where coalesce(p_teams -> (p ->> 'id'), 'null'::jsonb) not in ('0'::jsonb, '1'::jsonb)) then
+        raise exception 'Assign each current player to a valid team.';
+    end if;
+    update public.studbud_game_rooms
+    set state = jsonb_set(state, '{team_assignments}', p_teams), updated_at = now()
+    where id = v_room.id returning * into v_room;
+    return public.studbud_game_room_view(v_room);
+end;
+$$;
+revoke all on function public.studbud_set_game_teams(text, jsonb) from public, anon;
+grant execute on function public.studbud_set_game_teams(text, jsonb) to authenticated;
 
 create or replace function public.studbud_ready_game_room(p_code text)
 returns jsonb
@@ -2217,12 +2258,14 @@ as $$
 declare
     v_room public.studbud_game_rooms%rowtype;
     v_players jsonb;
+    v_state jsonb;
 begin
     select * into v_room
     from public.studbud_game_rooms
     where room_code = upper(btrim(p_code)) and expires_at > now()
     for update;
     if not found or v_room.host_id is distinct from auth.uid() then raise exception 'Only the host can manage this room.'; end if;
+    if v_room.status = 'finished' then raise exception 'Players cannot be removed after the game ends.'; end if;
     if p_player_id is null or p_player_id = v_room.host_id then raise exception 'The host cannot be removed.'; end if;
     select coalesce(jsonb_agg(player order by ordinality), '[]'::jsonb)
     into v_players
@@ -2231,9 +2274,31 @@ begin
     if jsonb_array_length(v_players) = jsonb_array_length(v_room.state -> 'players') then
         raise exception 'That player is not in this room.';
     end if;
+    v_state := jsonb_set(v_room.state, '{players}', v_players);
+    if jsonb_typeof(v_state -> 'defense_teams') = 'object' then
+        v_state := jsonb_set(v_state, '{defense_teams}', (v_state -> 'defense_teams') - p_player_id::text);
+    end if;
+    if jsonb_typeof(v_state -> 'defense') = 'object' then
+        v_state := jsonb_set(v_state, '{defense,teams}', (v_state -> 'defense' -> 'teams') - p_player_id::text);
+        if jsonb_typeof(v_state -> 'defense' -> 'wallets') = 'object' then
+            v_state := jsonb_set(v_state, '{defense,wallets}', (v_state -> 'defense' -> 'wallets') - p_player_id::text);
+        end if;
+        v_state := jsonb_set(v_state, '{defense,troops}', coalesce((
+            select jsonb_agg(unit) from jsonb_array_elements(v_state -> 'defense' -> 'troops') c(unit)
+            where unit ->> 'owner' <> p_player_id::text
+        ), '[]'::jsonb));
+        v_state := jsonb_set(v_state, '{defense,serial}', to_jsonb(coalesce((v_state #>> '{defense,serial}')::integer, 0) + 1));
+    end if;
     update public.studbud_game_rooms
-    set state = jsonb_set(state, '{players}', v_players), updated_at = now()
+    set state = v_state,
+        status = case when mode = 'chess' and status = 'playing' then 'finished' else status end,
+        expires_at = case when mode = 'chess' and status = 'playing' then now() + interval '2 hours' else expires_at end,
+        updated_at = now()
     where id = v_room.id returning * into v_room;
+    if v_room.mode = 'chess' and v_room.status = 'finished' then
+        perform public.studbud_pay_game_rewards(v_room.id);
+        select * into v_room from public.studbud_game_rooms where id = v_room.id;
+    end if;
     return public.studbud_game_room_view(v_room);
 end;
 $$;

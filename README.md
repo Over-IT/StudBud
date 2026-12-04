@@ -28,6 +28,14 @@ The **StudBud guide** on Home and in **Settings → General** includes hands-on 
 
 Fishing haul totals, bonuses and losses use **lbs**; the separate fish count still counts catches. During a game, open **Settings → Touchscreen controls** to show or hide on-screen controls immediately. This saves the same preference used by **Appearance → On-screen game controls**; choose **Auto** there to restore device detection.
 
+Games are grouped into **Question games** and **Action games**. In Quiz Sprint, correct answers earn a fixed number of points. In Treasure Quiz, correct answers earn random 1×, 2× or 4× rewards and sometimes attempt to steal 25% of a rival's points. Both can be played solo against simulated players or hosted with friends; question games continue until the time limit or until you end the game.
+
+Team Race shuffles the starting players into two teams. The first team to reach 20 correct answers wins, or the team with more correct answers wins when time runs out. Joining locks at the start; departing players' contributions are removed. Individual standings and coin rewards remain individual. For a competitive solo race, add at least one bot. Before Team Race or Team Tower Defense starts, the host can shuffle teams or assign players individually; both teams need a player.
+
+The room lobby displays the join code and player list before the game starts. Choose **Host screen (no playing)** before starting to show the code and live leaderboard while spectating; use the player selector, next-player button or auto camera to change the view. Hosts can remove players from the lobby or the in-game **Players** menu, including in question games.
+
+Team assignment and updated player removal require applying the current `supabase-setup.sql` to the Supabase project. Until then, existing automatic team assignment and the previous removal behavior remain available.
+
 ### Logo variants
 
 Use `icons/studbud.svg` for rounded-square marks, `icons/studbud-square.svg` for square marks, `icons/studbud-circle.svg` for circular marks, and `icons/studbud-squircle.svg` for the fuller rounded mark used on sign-in. Do not apply a CSS shape mask to logo images.

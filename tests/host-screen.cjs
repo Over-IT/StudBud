@@ -38,11 +38,146 @@ function spectator() {
 }
 (async () => {
     {
+        const make = (id, mode, ids = ['a', 'b', 'c', 'd']) => {
+            const s = Object.assign(Object.create(P), {
+                user: { id }, mode, seed: 42, reward: 20, score: 0, goal: 0, answered: 0, correct: 0,
+                room: { host_id: 'a', state: {} }, isHost: id === 'a', spectator: false,
+                roster: new Map(ids.map(player => [player, { id: player, nickname: player, score: 0 }])),
+                remotes: new Map(), outbox: [], t: 0, cardsReady: true, toast: noop, sfx: noop,
+                ask: (callback, note, manual, options) => {
+                    s.callback = answer => {
+                        if (answer !== null) options.onAnswer(answer);
+                        callback(answer);
+                    };
+                }
+            });
+            s.game = new A.games[mode](s);
+            return s;
+        };
+        const sprint = make('a', 'classic');
+        sprint.game.update();
+        sprint.callback(false);
+        assert.equal(sprint.score, 0, 'incorrect answers award no points');
+        sprint.t = 1; sprint.game.update(); sprint.callback(null);
+        assert.equal(sprint.score, 0, 'skipped answers award no points');
+        sprint.t = 2; sprint.game.update(); sprint.callback(true);
+        assert.equal(sprint.score, 20, 'correct answers award fixed points');
+
+        const attacker = make('a', 'rush'), victim = make('b', 'rush');
+        attacker.remotes.set('b', { id: 'b' });
+        victim.score = 100;
+        const random = sandbox.Math.random;
+        const treasure = make('a', 'rush');
+        try {
+            for (const [roll, expected] of [[0, 20], [.5, 60], [.9, 140]]) {
+                sandbox.Math.random = () => roll;
+                treasure.game.reward();
+                assert.equal(treasure.score, expected, 'treasure rewards use the 1x, 2x, and 4x tiers');
+            }
+        } finally { sandbox.Math.random = random; }
+        sandbox.Math.random = () => 0;
+        try {
+            attacker.game.reward();
+            assert.equal(attacker.score, 20);
+            attacker.game.update();
+            const request = attacker.outbox[0];
+            victim.game.onEvent(request, { id: 'a' });
+            victim.game.onEvent(request, { id: 'a' });
+            assert.equal(victim.score, 75, 'duplicate steals deduct only once');
+            attacker.game.onEvent(victim.outbox[0], { id: 'b' });
+            attacker.game.onEvent(victim.outbox[1], { id: 'b' });
+            assert.equal(attacker.score, 45, 'duplicate confirmations credit only once');
+            attacker.game.reward();
+            attacker.t = 20; attacker.game.update();
+            assert.equal(attacker.game.pending.size, 0, 'unconfirmed requests expire without credit');
+        } finally { sandbox.Math.random = random; }
+
+        const host = make('a', 'survival'), player = make('b', 'survival');
+        assert.deepEqual({ ...host.game.teams }, { ...player.game.teams }, 'all clients shuffle the same starting roster');
+        assert.equal(Object.values(host.game.teams).filter(team => team === 0).length, 2, 'teams start balanced');
+        host.game.onState(player.game.net().ex, { id: 'b' });
+        const snapshot = host.game.net().ex;
+        player.game.teams = {};
+        player.game.onState(snapshot, { id: 'a' });
+        assert.deepEqual({ ...player.game.teams }, { ...host.game.teams }, 'host restores assignments after reconnect');
+        const remaining = ['a', 'b', 'c'];
+        const returningHost = make('a', 'survival', remaining);
+        returningHost.game.onState(player.game.net().ex, { id: 'b' });
+        assert.deepEqual({ ...returningHost.game.teams }, { ...host.game.teams },
+            'a returning host recovers the original teams from a connected player');
+        const blue = Object.keys(host.game.teams).filter(id => host.game.teams[id] === 0);
+        host.score = blue.includes('a') ? 200 : 0;
+        host.correct = blue.includes('a') ? 10 : 0;
+        for (const id of blue.filter(id => id !== 'a')) host.remotes.set(id, { score: 200, correct: 10 });
+        const rows = host.standings();
+        assert.equal(host.game.resultTitle(rows), 'Blue team wins!', 'winner is based on combined team score');
+        assert.equal(host.game.isWinner(rows, blue[0]), true, 'every member of the winning team wins');
+        host.reward = 100;
+        host.game.updateSpectator();
+        assert.equal(host.game.finished, true, 'spectating host ends at 20 correct answers regardless of reward setting');
+        host.roster.delete(blue[0]);
+        assert.equal(host.game.teams[blue[1]], 0, 'departures do not reshuffle remaining players');
+    }
+    {
         const api = sandbox.window.StudBudCommunityGames, gameClient = api.gameClient;
         api.gameClient = async () => ({ rpc: async () => ({ error: { message: 'Connection lost' } }) });
         await assert.rejects(api.reportScore('ABCDEF', 12, 2, 1), /Could not save your score.*Connection lost/,
             'score RPC failures must not look like a successful save');
         api.gameClient = gameClient;
+    }
+    {
+        const app = Object.create(sandbox.window.TestApp.prototype);
+        const room = { room_code: 'ABCDEF', host_id: 'a', status: 'waiting', mode: 'survival',
+            state: { players: ['a', 'b', 'c', 'd'].map(id => ({ id })) } };
+        app.hostedGameRoom = room;
+        app.gameUser = () => ({ id: 'a' });
+        app.renderHostedGameRoom = noop;
+        const teams = app.hostedTeamAssignments(room);
+        const game = new A.games.survival({ mode: 'survival', seed: A.util.hashStr('ABCDEF:survival'),
+            user: { id: 'a' }, roster: new Map(room.state.players.map(player => [player.id, player])),
+            room, isHost: true });
+        assert.deepEqual({ ...teams }, { ...game.teams }, 'lobby assignments match the automatic race assignments');
+        room.state.team_assignments = { a: 1, b: 0 };
+        const filled = app.hostedTeamAssignments(room);
+        assert.equal(filled.a, 1); assert.equal(filled.b, 0);
+        assert.equal(Object.values(filled).filter(team => team === 0).length, 2, 'new players fill the smaller team');
+        const api = sandbox.window.StudBudCommunityGames, saved = api.setGameTeams;
+        api.setGameTeams = async (code, selected) => ({ ...room, state: { ...room.state, team_assignments: selected } });
+        try {
+            await app.saveHostedTeams(filled);
+            assert.deepEqual({ ...app.hostedGameRoom.state.team_assignments }, { ...filled }, 'manual teams persist in the room');
+            api.setGameTeams = async () => { throw new Error('RPC missing'); };
+            await assert.rejects(app.saveHostedTeams(teams), /RPC missing/, 'team save failures are surfaced');
+            assert.deepEqual({ ...app.hostedGameRoom.state.team_assignments }, { ...filled }, 'failed changes do not replace saved teams');
+        } finally { api.setGameTeams = saved; }
+        const assigned = new A.games.survival({ mode: 'survival', seed: 1, user: { id: 'a' },
+            roster: new Map(room.state.players.map(player => [player.id, player])),
+            room: app.hostedGameRoom, isHost: true });
+        assert.deepEqual({ ...assigned.teams }, { ...filled }, 'saved manual assignments override random teams');
+    }
+    {
+        const app = Object.create(sandbox.window.TestApp.prototype);
+        const api = sandbox.window.StudBudCommunityGames, previousGet = api.getRoom;
+        const oldDocument = sandbox.document, oldCloud = sandbox.window.StudBudCloud, oldConsole = sandbox.console;
+        const nodes = new Map(), node = key => {
+            if (!nodes.has(key)) nodes.set(key, { textContent: '', classList: { add: noop, remove: noop } });
+            return nodes.get(key);
+        };
+        sandbox.document = { getElementById: node, querySelector: node };
+        sandbox.window.StudBudCloud = { user: { id: 'b' } };
+        sandbox.console = { ...console, error: noop };
+        app.hostedGameRoom = { room_code: 'ABCDEF' };
+        app.destroyArcadeSession = () => { app.destroyedGame = true; };
+        api.getRoom = async () => { throw new Error('You are not in this game'); };
+        try {
+            await app.refreshHostedGame();
+            assert.equal(app.destroyedGame, true, 'removed players exit the active game');
+            assert.equal(app.hostedGameRoom, null);
+            assert.match(node('hosted-game-message').textContent, /removed by the host/);
+        } finally {
+            api.getRoom = previousGet; sandbox.document = oldDocument;
+            sandbox.window.StudBudCloud = oldCloud; sandbox.console = oldConsole;
+        }
         const notices = [], logs = [], savedConsole = sandbox.console;
         sandbox.console = { ...console, error: (...args) => logs.push(args) };
         try {
@@ -187,6 +322,12 @@ function spectator() {
         s.api = { saveDefenseState: async () => { saved++; } };
         s.game = new A.games.defense(s);
         const g = s.game;
+        const afterKick = new A.games.defense(s);
+        afterKick.serial = 10;
+        afterKick.troops = [{ owner: 'a' }, { owner: 'b' }];
+        afterKick.onRoom({ state: { defense: { serial: 1 }, defense_teams: { a: 0 } } });
+        assert.deepEqual(afterKick.troops.map(troop => troop.owner), ['a'], 'removed player towers disappear even if the room snapshot is older');
+        assert.equal(Object.hasOwn(afterKick.wallets, 'b'), false, 'removed players no longer have a defense wallet');
         assert.equal(g.authority, true);
         assert.equal(Object.hasOwn(g.teams, 'host'), false, 'no phantom team slot for nonplaying host');
         assert.equal(Object.hasOwn(g.wallets, 'host'), false, 'no phantom personal wallet');
@@ -205,12 +346,17 @@ function spectator() {
         assert.equal(g.cashFor('a'), cash, 'host cannot issue player orders without a team');
     }
     {
-        const api = sandbox.window.StudBudCommunityGames, calls = [];
+        const api = sandbox.window.StudBudCommunityGames, calls = [], original = api.gameClient;
         api.gameClient = async () => ({ rpc: async (name, args) => { calls.push([name, args]); return { data: { ok: true } }; } });
         assert.equal((await api.setHostMode('ABCDEF', true)).ok, true);
         assert.equal(calls[0][0], 'studbud_set_host_mode'); assert.equal(calls[0][1].p_spectator, true);
+        assert.equal((await api.setGameTeams('ABCDEF', { a: 0, b: 1 })).ok, true);
+        assert.equal(calls[1][0], 'studbud_set_game_teams');
+        assert.deepEqual({ ...calls[1][1].p_teams }, { a: 0, b: 1 });
         api.gameClient = async () => ({ rpc: async () => ({ error: { message: 'function missing' } }) });
         await assert.rejects(() => api.setHostMode('ABCDEF', true), /database setup SQL/);
+        await assert.rejects(() => api.setGameTeams('ABCDEF', {}), /latest Supabase setup/);
+        api.gameClient = original;
     }
     {
         const app = Object.create(sandbox.window.TestApp.prototype);
@@ -296,6 +442,16 @@ function spectator() {
         assert.match(sql, /'host_spectator', coalesce\(\(v_room\.state ->> 'host_spectator'\)/,
             'starting room preserves persisted host role');
         assert.match(sql, /Only participating players can answer/);
+        const teams = sql.slice(sql.indexOf('create or replace function public.studbud_set_game_teams'), sql.indexOf('create or replace function public.studbud_ready_game_room'));
+        assert.match(teams, /host_id is distinct from auth\.uid\(\)/);
+        assert.match(teams, /status <> 'waiting'/);
+        assert.match(teams, /jsonb_each\(p_teams\)/);
+        assert.match(teams, /jsonb_array_elements\(v_room\.state -> 'players'\)/);
+        assert.match(sql, /'team_assignments', v_room\.state -> 'team_assignments'/);
+        const kick = sql.slice(sql.indexOf('create or replace function public.studbud_kick_game_player'), sql.indexOf('create or replace function public.studbud_leave_game_room'));
+        assert.match(kick, /mode = 'chess' and status = 'playing' then 'finished'/);
+        assert.match(kick, /defense_teams.*- p_player_id::text/);
+        assert.match(kick, /unit ->> 'owner' <> p_player_id::text/);
         assert.match(sql, /v_room\.host_id = v_user_id and coalesce\(\(v_room\.state ->> 'host_spectator'\)[\s\S]*?return public\.studbud_game_room_view\(v_room\)/,
             'same-account reconnect restores host view rather than adding a duplicate player');
         assert.match(source, /step\.goal === 'assignment'[\s\S]*?menu\.open = true[\s\S]*?this\.tutorialSel = step\.sel/);

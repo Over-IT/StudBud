@@ -1172,6 +1172,8 @@
             if (state && state.serial > this.serial) this.applySnapshot(state);
             if (room.state?.defense_teams) {
                 this.teams = { ...room.state.defense_teams };
+                this.troops = this.troops.filter(troop => Object.hasOwn(this.teams, troop.owner));
+                for (const id of Object.keys(this.wallets)) if (!Object.hasOwn(this.teams, id)) delete this.wallets[id];
                 for (const id of Object.keys(this.teams)) if (!Object.hasOwn(this.wallets, id)) this.wallets[id] = 180;
                 this.myTeam = this.teams[this.s.user.id] ?? 0;
             }
@@ -1674,5 +1676,160 @@
         }
     }
 
-    Object.assign(A.games, { crypto: Crypto, frenzy: Fishing, fishing: Fishing, hack: Hack, defense: Defense });
+    class QuestionGame extends A.BaseGame {
+        constructor(s) {
+            super(s);
+            this.questionGame = true;
+            this.treasure = s.mode === 'rush';
+            this.teamRace = s.mode === 'survival';
+            this.title = this.teamRace ? 'Team Race' : this.treasure ? 'Treasure Quiz' : 'Quiz Sprint';
+            this.teams = {};
+            this.teamAuthorityReady = !s.isHost || s.practice || s.preview;
+            if (this.teamRace) {
+                const saved = s.room?.state?.team_assignments;
+                if (saved && [...s.roster.keys()].every(id => saved[id] === 0 || saved[id] === 1)) {
+                    this.teams = { ...saved };
+                    this.teamAuthorityReady = true;
+                } else {
+                    [...s.roster.keys()].sort((a, b) => hashStr(`${s.seed}:${a}`) - hashStr(`${s.seed}:${b}`) || a.localeCompare(b))
+                        .forEach((id, index) => { this.teams[id] = index % 2; });
+                }
+            }
+            this.nextQuestion = 0;
+            this.message = 'Answer questions to earn points.';
+            this.sequence = 0;
+            this.requestPrefix = Math.floor(Math.random() * 0x100000000).toString(36);
+            this.pending = new Map();
+            this.received = new Map();
+        }
+
+        update() {
+            const s = this.s;
+            if (s.preview || s.spectator || s.over) return;
+            this.updateTeamFinish();
+            if (this.finished) return;
+            for (const [id, request] of this.pending) {
+                if (s.t >= request.expires) {
+                    this.pending.delete(id);
+                    this.message = 'Steal could not be confirmed; no points were added.';
+                    s.toast(this.message, '#fbbf24');
+                } else if (s.t >= request.retry) {
+                    s.emit({ k: 'quiz-steal', to: request.to, id });
+                    request.retry = s.t + 1;
+                }
+            }
+            if (s.question || !s.cardsReady || s.t < this.nextQuestion) return;
+            this.nextQuestion = s.t + .5;
+            s.ask(correct => {
+                if (!correct) this.message = correct === false ? 'Try the next question!' : 'Question skipped.';
+                this.nextQuestion = s.t + .6;
+            }, this.message, true, { onAnswer: correct => { if (correct) this.reward(); } });
+        }
+
+        reward() {
+            const s = this.s;
+            const reward = this.treasure ? Math.round(s.reward * [1, 2, 4][Math.floor(Math.random() * 3)]) : s.reward;
+            s.addScore(reward);
+            this.message = `+${reward} points!`;
+            if (this.treasure && Math.random() < .3) {
+                const rivals = [...s.roster.keys()].filter(id => id !== s.user.id && s.remotes.has(id));
+                if (rivals.length) {
+                    const to = rivals[Math.floor(Math.random() * rivals.length)];
+                    const id = `${this.requestPrefix}-${++this.sequence}`;
+                    this.pending.set(id, { to, retry: s.t, expires: s.t + 6 });
+                    this.message += ' Attempting a treasure steal…';
+                }
+            }
+        }
+
+        onEvent(event, from) {
+            const s = this.s;
+            if (!this.treasure || s.spectator || s.over || event.to !== s.user.id || !s.roster.has(from.id)) return;
+            if (event.k === 'quiz-steal' && typeof event.id === 'string' && /^[a-z0-9]{1,10}-\d{1,12}$/.test(event.id)) {
+                const key = `${from.id}:${event.id}`;
+                if (!this.received.has(key)) {
+                    const stolen = Math.floor(Math.max(0, s.score) * .25);
+                    s.addScore(-stolen);
+                    this.received.set(key, stolen);
+                    s.toast(stolen ? `A rival stole ${stolen} points!` : 'A rival tried to steal your treasure.', '#fbbf24');
+                }
+                s.emit({ k: 'quiz-steal-result', to: from.id, id: event.id, amount: this.received.get(key) });
+            } else if (event.k === 'quiz-steal-result') {
+                const request = this.pending.get(event.id);
+                if (!request || request.to !== from.id || !Number.isSafeInteger(event.amount) || event.amount < 0) return;
+                this.pending.delete(event.id);
+                s.addScore(event.amount);
+                this.message = event.amount ? `Stole ${event.amount} points!` : 'The rival had no treasure to steal.';
+                s.toast(this.message, '#fbbf24');
+            }
+        }
+
+        teamTotals(rows = this.s.standings()) {
+            const totals = [0, 0];
+            for (const row of rows) {
+                if (row.team === 0 || row.team === 1) totals[row.team] += Math.max(0, Math.floor(Number(row.correct) || 0));
+            }
+            return totals;
+        }
+        teamScoreText(rows = this.s.standings()) {
+            const totals = this.teamTotals(rows);
+            return `Blue ${totals[0]}/20 · Red ${totals[1]}/20`;
+        }
+        teamStatus(rows = this.s.standings()) {
+            const own = this.teams[this.s.user.id];
+            if (own !== 0 && own !== 1) return 'Waiting for team assignment…';
+            const teammates = rows.filter(row => row.team === own).map(row => row.n).join(', ');
+            return `${own === 0 ? 'Blue' : 'Red'} team: ${teammates} · ${this.teamScoreText(rows)}`;
+        }
+        updateTeamFinish() {
+            if (this.teamRace && this.s.isHost && this.s.t >= 2) this.teamAuthorityReady = true;
+            if (this.teamRace && this.teamTotals().some(correct => correct >= 20)) this.finished = true;
+        }
+        updateSpectator() { this.updateTeamFinish(); }
+        standingValues(id) {
+            if (!this.teamRace) return {};
+            const correct = id === this.s.user.id ? this.s.correct : this.s.remotes.get(id)?.correct ?? this.s.roster.get(id)?.correct;
+            return { team: this.teams[id], correct: Math.max(0, Math.floor(Number(correct) || 0)) };
+        }
+        resultTitle(rows) {
+            if (!this.teamRace) {
+                if (!rows.length) return 'Game over';
+                return rows.length > 1 && rows[0].s === rows[1].s ? 'First-place tie!' : `${rows[0].n} wins!`;
+            }
+            const totals = this.teamTotals(rows);
+            return totals[0] === totals[1] ? 'Teams tied!' : `${totals[0] > totals[1] ? 'Blue' : 'Red'} team wins!`;
+        }
+        isWinner(rows, id) {
+            if (!this.teamRace) return Boolean(rows[0] && rows[0].id === id);
+            const team = rows.find(row => row.id === id)?.team;
+            const totals = this.teamTotals(rows);
+            return (team === 0 || team === 1) && totals[team] > 0 && totals[team] >= totals[1 - team];
+        }
+        onState(ex, from) {
+            if (!this.teamRace || !ex.teams || typeof ex.teams !== 'object') return;
+            if (this.s.isHost ? this.teamAuthorityReady || !this.s.roster.has(from.id) : from.id !== this.s.room?.host_id) return;
+            const teams = {};
+            for (const [id, team] of Object.entries(ex.teams)) {
+                if (team === 0 || team === 1) teams[id] = team;
+            }
+            if ([...this.s.roster.keys()].some(id => teams[id] !== 0 && teams[id] !== 1)) return;
+            this.teams = teams;
+            this.teamAuthorityReady = true;
+        }
+        net() { return { x: 0, y: 0, ex: this.teamRace && this.teamAuthorityReady ? { teams: this.teams } : {} }; }
+        goalText() { return `${this.s.correct || 0} correct`; }
+        hint() { return 'Answer questions to score. Skip a question or leave at any time.'; }
+        touchHint() { return this.hint(); }
+        touchLayout() { return { stick: false, buttons: [] }; }
+        draw(ctx, w, h) {
+            ctx.fillStyle = '#101a33'; ctx.fillRect(0, 0, w, h);
+            ctx.textAlign = 'center'; ctx.fillStyle = '#a5b4fc'; ctx.font = '800 24px system-ui';
+            ctx.fillText(this.title, w / 2, h / 2 - 12, Math.max(1, w - 24));
+            ctx.fillStyle = '#e2e8f0'; ctx.font = '600 16px system-ui';
+            ctx.fillText(this.teamRace ? 'Race together to 20 correct answers' : this.treasure ? 'Answer for treasure and surprise steals' : 'Answer correctly to climb the leaderboard', w / 2, h / 2 + 22, Math.max(1, w - 24));
+        }
+    }
+
+    Object.assign(A.games, { crypto: Crypto, frenzy: Fishing, fishing: Fishing, hack: Hack, defense: Defense,
+        classic: QuestionGame, rush: QuestionGame, survival: QuestionGame });
 })(window);

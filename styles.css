@@ -4095,6 +4095,8 @@ body.studying .site-notice { display: none; }
 .mpg-overlay .mpg-hud .mpg-hint { position: static; transform: none; width: auto; max-width: 100%; padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; font-size: .75rem; line-height: 1.5; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .mpg-hud .mpg-panels { grid-column: 1 / -1; justify-self: end; min-width: 0; max-width: 100%; pointer-events: auto; }
 .mpg-hud .mpg-panels:has(> :not([hidden])) { width: min(480px, 100%); }
+.mpg-overlay.mpg-spectator .mpg-hud .mpg-panels { position: fixed; right: max(8px, env(safe-area-inset-right)); bottom: max(8px, env(safe-area-inset-bottom)); z-index: 4; }
+.mpg-overlay.mpg-spectator .mpg-hud .mpg-panels:has(> :not([hidden])) { width: min(480px, calc(100vw - 16px)); }
 .mpg-hud .mpg-panels > div { position: static; width: 100%; max-width: 100%; max-height: min(240px, 30dvh); overflow: auto; padding: 12px; border: 1px solid #475569; border-radius: 10px; background: #0f172a; color: #f8fafc; box-sizing: border-box; }
 .mpg-hud .mpg-panels > [hidden] { display: none; }
 .mpg-controls-help summary { padding: 7px 9px; cursor: pointer; border: 1px solid rgba(255,255,255,.25); border-radius: 8px; background: rgba(15,23,42,.85); font-size: .78rem; white-space: nowrap; }
@@ -6026,6 +6028,30 @@ body:not(:has(#multiplayer-view.active)) #top-header .multiplayer-wallet { displ
     min-height: 0;
     align-content: start;
 }
+.multiplayer-mode-category { min-width: 0; grid-column: 1 / -1; }
+.mode-category-heading h4 { margin: 0; }
+.mode-category-heading p { margin: 4px 0 0; color: var(--text-secondary); font-size: .85rem; }
+.multiplayer-mode-category .multiplayer-mode-picker { margin: 10px 0 16px; }
+.mpg-q-game-status, .mpg-q-leave { display: none; }
+.mpg-question-game .mpg-question { background: rgba(2, 6, 16, .92); backdrop-filter: none; }
+.mpg-question-game .mpg-q-game-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; color: #e2e8f0; font-variant-numeric: tabular-nums; }
+.mpg-question-game .mpg-q-team:not(:empty) { flex-basis: 100%; color: #c7d2fe; }
+.mpg-host-banner select { min-height: 40px; max-width: 180px; padding: 6px; border: 1px solid #64748b; border-radius: 8px; background: #1e293b; color: white; }
+.mpg-host-players { max-height: 40dvh; overflow-y: auto; }
+.mpg-host-players > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.mpg-host-players span { min-width: 0; overflow-wrap: anywhere; }
+.mpg-host-players button { min-height: 40px; padding: 6px 10px; }
+.mpg-question-manage { padding: 8px; border: 1px solid #475569; border-radius: 8px; }
+.mpg-question-manage summary { cursor: pointer; }
+.hosted-room-players select[data-hosted-team] { min-height: 40px; max-width: 100%; }
+.hosted-room-players .lobby-player.has-team { grid-template-columns: 44px minmax(0, 1fr) auto auto auto; }
+@media (max-width: 700px) {
+    .hosted-room-players .lobby-player.has-team { grid-template-columns: 36px minmax(0, 1fr) auto; }
+    .lobby-player.has-team select[data-hosted-team], .lobby-player.has-team .lobby-team { grid-column: 2; justify-self: start; }
+    .lobby-player.has-team .host-kick-btn { grid-column: 3; grid-row: 2; }
+}
+.mpg-question-game .mpg-q-end { min-height: 44px; }
+.mpg-question-game .mpg-q-leave { display: block; min-height: 44px; }
 
 .game-action-picker {
     max-height: min(40dvh, 320px);

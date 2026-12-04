@@ -57,6 +57,13 @@ for (const mode of Object.keys(A.games)) {
     }
 }
 console.log('All game previews and bot positions passed across four aspect ratios.');
+for (const mode of ['classic', 'rush', 'survival']) {
+    const c = canvas(360, 200);
+    app.drawLivePreview(c, mode, 1000);
+    const demo = app.livePreviews.get(c);
+    for (let frame = 0; frame < 900; frame++) app.tickPracticeBots(demo, 1 / 30);
+    assert.ok(demo.bots.every(bot => Number.isFinite(bot.score) && bot.score > 0), `${mode} bots earn numeric points`);
+}
 for (const size of [[200, 52], [900, 500], [360, 240]]) {
     const c = canvas(...size);
     assert.equal(app.drawLivePreview(c, 'market', 1000), true);
