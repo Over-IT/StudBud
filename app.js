@@ -2201,6 +2201,7 @@
             if (needs(['gpa', 'class', 'dashboard'])) this.renderCourses();
             this.renderCampusPasteCourseOptions();
             if (needs(['gpa'])) this.renderAcademicHistory();
+            if (needs(['gpa'])) this.renderFinalsCalculator();
             if (needs(['planner', 'tasks'])) {
                 this.renderAssignments();
                 if (activeOnly) this.renderDailyPlanner();
@@ -3002,14 +3003,50 @@
             if (examWeight === 0) {
                 return { status: currentGrade >= targetGrade ? 'already-secured' : 'impossible' };
             }
-            const requiredScore = (targetGrade - currentGrade * (1 - examWeight / 100)) / (examWeight / 100);
+            const requiredScore = (targetGrade * 100 - currentGrade * (100 - examWeight)) / examWeight;
             if (requiredScore <= 0) return { status: 'already-secured', requiredScore: 0 };
-            if (requiredScore > 100) return { status: 'impossible', requiredScore };
-            return { status: 'attainable', requiredScore };
+            if (requiredScore > 100 + 1e-8) return { status: 'impossible', requiredScore };
+            return { status: 'attainable', requiredScore: Math.min(100, requiredScore) };
+        }
+
+        renderFinalsCalculator() {
+            const select = document.getElementById('finals-course');
+            if (!select) return;
+            const courses = this.schoolSemesterCourses();
+            const selected = select.value;
+            select.innerHTML = '<option value="">Manual (no class)</option>' + courses.map(course =>
+                `<option value="${this.escapeHTML(course.code)}">${this.escapeHTML(course.title || course.code)}</option>`).join('');
+            select.value = courses.some(course => course.code === selected) ? selected : '';
+            this.updateFinalsCalculator();
         }
 
         updateFinalsCalculator() {
             const result = document.getElementById('finals-calculator-result');
+            const course = this.schoolSemesterCourses().find(course => course.code === document.getElementById('finals-course').value);
+            for (const kind of ['current', 'target']) {
+                const source = document.getElementById(`finals-${kind}-source`);
+                const field = document.getElementById(`finals-${kind}-grade`);
+                const hint = document.getElementById(`finals-${kind}-hint`);
+                source.disabled = !course;
+                if (!course && source.value === 'auto') {
+                    source.value = 'manual';
+                    field.value = '';
+                }
+                field.readOnly = Boolean(course && source.value === 'auto');
+                if (field.readOnly) {
+                    const value = kind === 'current' ? this.calculateSemesterCourseGrade(course) : this.effectiveCourseTarget(course);
+                    field.value = Number.isFinite(value) ? String(value) : '';
+                    hint.textContent = Number.isFinite(value)
+                        ? kind === 'current' ? `Calculated from graded work in ${this.termLabel(this.schoolSemester())}; includes category weights.`
+                            : 'Using this class’s saved percentage target.'
+                        : kind === 'current' ? 'No graded work for this semester. Add grades or choose Manual.'
+                            : 'No saved class target. Set a grade goal or choose Manual.';
+                } else {
+                    hint.textContent = kind === 'current' ? 'Enter your grade before the final.' : 'Enter your course-grade goal.';
+                }
+            }
+            const range = document.getElementById('finals-calculator-range');
+            range.textContent = '';
             const fields = ['finals-current-grade', 'finals-target-grade', 'finals-exam-weight']
                 .map(id => document.getElementById(id).value.trim());
             if (fields.some(value => value === '')) {
@@ -3019,14 +3056,20 @@
             const calculation = this.calculateFinalExamScore(...fields.map(Number));
             if (calculation.status === 'invalid') {
                 result.textContent = 'Use percentages from 0 to 100 for all three fields.';
-            } else if (calculation.status === 'already-secured') {
+                return;
+            }
+            const [current, , weight] = fields.map(Number);
+            const minimum = current * (1 - weight / 100), maximum = minimum + weight;
+            range.textContent = `With a 0–100% final score, your course grade would range from ${minimum.toFixed(2)}% to ${maximum.toFixed(2)}%.`;
+            if (calculation.status === 'already-secured') {
                 result.textContent = 'Your target is already secured, even with a 0% on the final.';
             } else if (calculation.status === 'impossible') {
                 result.textContent = calculation.requiredScore === undefined
                     ? 'This final has no weight in the course grade, so it cannot raise your current grade to the target.'
                     : `You would need ${calculation.requiredScore.toFixed(2)}% on the final, which is above 100%.`;
             } else {
-                result.textContent = `You need at least ${calculation.requiredScore.toFixed(2)}% on the final.`;
+                const roundedUp = Math.ceil(calculation.requiredScore * 100 - 1e-8) / 100;
+                result.textContent = `You need at least ${roundedUp.toFixed(2)}% on the final.`;
             }
         }
 
@@ -5446,7 +5489,7 @@
             try {
                 nickname = this.gameNickname();
             } catch (error) {
-                if (error.code !== 'INAPPROPRIATE_NAME') throw error;
+                if (!['INAPPROPRIATE_NAME', 'PRIVATE_NAME'].includes(error.code)) throw error;
                 console.warn('[Multiplayer] Choose a different nickname:', error);
                 nickname = 'Enter an appropriate nickname';
             }
@@ -5464,12 +5507,12 @@
 
         // Player names are optional: a blank name uses your username, so joining never stalls on an empty field.
         gameNickname(preferred) {
-            if (String(preferred || '').trim()) window.StudBudNameModeration.assertAllowed(preferred, 'Nickname');
             const clean = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
                 .replace(/[^A-Za-z0-9 _-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20).trim();
             const cloud = window.StudBudCloud, profile = AppState.get('profile') || {};
             const username = cloud?.user?.user_metadata?.username;
             for (const candidate of [preferred, username, cloud?.isGuest?.() ? profile.guestName : '', this.multiplayerDisplayName()]) {
+                if (String(candidate || '').trim()) window.StudBudNameModeration.assertAllowed(candidate, 'Nickname');
                 const name = clean(candidate);
                 if (name.length >= 2) {
                     window.StudBudNameModeration.assertAllowed(name, 'Nickname');
@@ -6182,10 +6225,10 @@
 
         async submitUsernameChange(name, statusEl) {
             const username = String(name || '').trim().toLowerCase();
-            if (!/^[a-z0-9_]{3,24}$/.test(username)) { statusEl.textContent = 'Use 3–24 letters, numbers, or underscores.'; return false; }
             statusEl.textContent = 'Saving…';
             try {
                 window.StudBudNameModeration.assertAllowed(username, 'Username');
+                if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error('Use 3–24 letters, numbers, or underscores.');
                 await window.StudBudCommunityGames.changeUsername(username);
                 const cloud = window.StudBudCloud;
                 const { data } = await cloud.client.auth.refreshSession();
@@ -6879,7 +6922,7 @@
             const labels = {
                 defense: ['Team Tower Defense', 'Answer for cash, build towers, send enemies at rivals.'],
                 skyline: ['Escape to Space', 'Parkour from the rooftops up to space.'],
-                river: ['River Fishing', 'Catch fish, ride waves and win duels for points.'],
+                river: ['River Fishing', 'Catch fish, ride waves and win duels for the heaviest haul in lbs.'],
                 market: ['Package Delivery', 'Deliver packages across town and dodge cars.'],
                 miner: ['Crystal Mining', 'Dig crystals, bank them at base, avoid lava.'],
                 duel: ['King of the Hill', 'Hold the zone and knock rivals off.'],
@@ -9575,9 +9618,10 @@
                                     : room.mode === 'market' ? `${Number(player.deliveries || 0)} deliveries · ${Number(player.streak || 0)} streak`
                                         : room.mode === 'miner' ? `${Number(player.depth || 0)} depth · ${Number(player.loot || 0)} ore`
                                             : room.mode === 'crypto' ? `${Number(player.loot || 0)} chips · ${player.last_action || 'ready'}`
+                                                : ['frenzy', 'fishing'].includes(room.mode) ? `${Number(player.score || 0)} lbs · ${Number(player.streak || 0)} streak`
                                                 : room.mode === 'duel' ? `${Number(player.score || 0)} pts`
                                                     : `${Number(player.score || 0)} points · ${Number(player.streak || 0)} streak`;
-                    const unit = { defense: 'base damage', sports: 'goals', shooter: 'kill pts', skyline: 'm', river: 'fish pts', market: 'cash', miner: 'crystals', duel: 'sec on hill' }[room.mode];
+                    const unit = { defense: 'base damage', sports: 'goals', shooter: 'kill pts', skyline: 'm', river: 'lbs', frenzy: 'lbs', fishing: 'lbs', market: 'cash', miner: 'crystals', duel: 'sec on hill' }[room.mode];
                     const valueLabel = room.mode === 'crypto' || room.mode === 'market' ? `$${Number(player.score || 0).toLocaleString()}` : `${Number(player.score || 0).toLocaleString()} ${unit || 'score'}`;
                     const profileBtn = `<button class="host-kick-btn" type="button" data-action="view-profile" data-id="${this.escapeHTML(player.id)}">Profile</button>`;
                     return `<li class="leaderboard-player${isSelf ? ' is-self' : ''}">${avatarFor(player)}<span class="leaderboard-name">${index + 1}. ${this.escapeHTML(player.nickname)} ${this.accountTagMarkup(player.username, player.tags)}${isSelf ? ' · you' : ''}</span><span class="leaderboard-stat"><strong>${this.escapeHTML(valueLabel)}</strong><small>${this.escapeHTML(progress)}</small></span>${profileBtn}${kick}</li>`;
@@ -9601,7 +9645,7 @@
                 const info = {
                     defense: ['Red vs blue: correct answers earn your own cash; kills pay nothing. Spend it to build or upgrade friendly towers and buy recurring enemies for rivals. Waves get stronger until a base falls.', 'WASD walk · Click build/select · Buy recurring enemies · Q/E earn your own cash'],
                     skyline: ['Climb rooftops, machinery and low-gravity Space. At narrow wall shafts, hold toward a wall and press Space, then steer toward the opposite wall and jump again. Blue arrows mark jump-through platforms. Falls can land on lower routes; R returns to your saved checkpoint.', 'A/D run · Space jump (twice) / wall jump · Shift dash · R checkpoint'],
-                    river: ['Catch fish and surf waves for points. Hold left against a wave for a moment to paddle through, or shelter in pale shallows. Nearby rivals start an 8-second flashcard duel: the first correct answer steals fish points. Whirlpools spin and launch your boat.', 'WASD steer · click cast · Q recharge · answer rival duels quickly'],
+                    river: ['Build the heaviest haul in lbs by catching fish and surfing waves. Hold left against a wave for a moment to paddle through, or shelter in pale shallows. Nearby rivals start an 8-second flashcard duel: the first correct answer steals part of the rival haul. Whirlpools spin and launch your boat.', 'WASD steer · click cast · Q recharge · answer rival duels quickly'],
                     market: ['Deliver packages across town and dodge cars.', 'WASD move · Shift sprint · Q recharge'],
                     miner: ['Dig through the cavern, haul ore back to base and avoid lava.', 'WASD move · hold click dig · Q recharge'],
                     duel: ['Hold the glowing hill alone to score. Charge Thunder Hammer by holding the hill or landing attacks.', 'A/D move · Space jump · S guard · E/click swing · R charged Special (12s cooldown) · Shift dodge · Q recharge'],
@@ -9652,7 +9696,7 @@
                     : 'Game over · final scores and multiplayer coin rewards are shown below.';
                 const rewards = state.coin_rewards || {};
                 document.getElementById('hosted-podium').classList.remove('hidden');
-                const podiumUnit = { defense: 'base damage', sports: 'goals', shooter: 'kill pts', skyline: 'm', river: 'fish pts', market: '', miner: 'crystals', duel: 'sec on hill', crypto: '', chess: 'chess pts' }[room.mode] ?? 'points';
+                const podiumUnit = { defense: 'base damage', sports: 'goals', shooter: 'kill pts', skyline: 'm', river: 'lbs', frenzy: 'lbs', fishing: 'lbs', market: '', miner: 'crystals', duel: 'sec on hill', crypto: '', chess: 'chess pts' }[room.mode] ?? 'points';
                 document.getElementById('hosted-podium').innerHTML = rankedPlayers.slice(0, 3).map((player, index) =>
                     `<div class="podium-place place-${index + 1}"><span class="podium-rank">0${index + 1}</span><strong>${avatarFor(player)} ${this.escapeHTML(player.nickname)} ${this.accountTagMarkup(player.username, player.tags)}</strong><small>${room.mode === 'crypto' || room.mode === 'market' ? '$' : ''}${Number(player.score || 0).toLocaleString()} ${podiumUnit} · +${Number(rewards[player.id] || 0)} coins <button class="host-kick-btn" type="button" data-action="view-profile" data-id="${this.escapeHTML(player.id)}">Profile</button></small></div>`
                 ).join('');
@@ -10219,7 +10263,7 @@
 
         syncTutorialUI() {
             const settings = AppState.get('settings') || {};
-            const seen = Boolean(settings.tutorialSeen && settings.tutorialVersion === 3);
+            const seen = Boolean(settings.tutorialSeen && settings.tutorialVersion === 4);
             document.getElementById('tutorial-banner')?.classList.toggle('hidden', seen);
             document.getElementById('tutorial-card')?.classList.toggle('hidden', !seen);
         }
@@ -10520,15 +10564,45 @@
         }
 
         tutorialSteps() {
+            if (this.activeTutorialSteps) return this.activeTutorialSteps;
             return [
-                { title: 'Set up your next school day', text: 'Use your own schoolwork: save a deadline, plan a work block, then answer a flashcard. The path checks off real progress, not button clicks. Skip anything you do not need.' },
-                { route: 'gpa', sel: '#add-course-btn', title: 'Save your classes', text: 'Use Add Class, or Import grades to paste your classes and scores straight from your grade portal (Infinite Campus supported). Select all, copy, paste.', action: '#add-course-btn', goal: 'classes' },
+                { title: 'Your StudBud guide', text: 'Start with real classes, a deadline, a work block and flashcards, then explore the rest of StudBud. Setup checkmarks reflect saved progress, not button clicks. Use Jump to topic or skip anything you do not need. Nothing requires publishing your work.' },
+                { route: 'gpa', sel: '#add-course-btn', title: 'Save your classes', text: 'Use Add Class, or Import school data to paste your own classes, scores and schedule (Infinite Campus supported). Review matches and changes before importing; undo the last batch if needed. Do not paste rosters or anyone else’s records.', action: '#add-course-btn', goal: 'classes' },
                 { route: 'planner', sel: '[data-action="planner-add-assignment"]', title: 'Save one real deadline', text: 'Add an assignment you actually need to finish. Choose its class, enter its due date, then save. You can edit all your deadlines later in Tasks.', action: '[data-action="planner-add-assignment"]', goal: 'assignment' },
                 { route: 'planner', sel: '.planner-day-controls .planner-budget', title: 'Set your time for today', text: "Choose Try it and enter today's study minutes. Leave it blank to use your usual schedule. Week view sets minutes per workday. Defaults and workdays live in General settings.", change: '#planner-current-minutes', goal: 'budget' },
                 { route: 'planner', sel: '#planner-day-queue', title: 'Start one work block', text: 'Choose Work on this for a task you can do now. Keep this page open while you work. Time pauses when you leave or go idle. Mark done only when finished.', action: '[data-action="planner-start-work"]', goal: 'work' },
                 { route: 'study-manage', sel: '#create-deck-btn', title: 'Save three useful flashcards', text: 'Choose New set for your next quiz. Give it a topic, add at least three terms with answers, and save. Importing a set works too.', action: '#create-deck-btn', goal: 'deck' },
                 { route: 'flashcard', sel: '#deck-grid', title: 'Answer and rate one card', text: 'Choose Study, or Cram for last-minute test prep. Think of the answer, reveal it, then rate your recall with Again, Hard, Good or Easy.', action: '[data-action="study-deck"], [data-action="cram-deck"]', goal: 'answer' },
-                { route: 'settings', sel: '#settings-start-page', title: 'Choose your starting page', text: 'Choose the page you want to see when you open StudBud. Planner is for deciding what to work on; Tasks is your full list of deadlines. Your choice saves automatically.', change: '#settings-start-page', goal: 'preference' }
+                { route: 'settings', sel: '#settings-start-page', title: 'Choose your starting page', text: 'Choose the page you want to see when you open StudBud. Planner is for deciding what to work on; Tasks is your full list of deadlines. Your choice saves automatically.', change: '#settings-start-page', goal: 'preference' },
+                { route: 'dashboard', sel: '.home-at-a-glance', title: 'Home: your next small step', text: 'Home brings together due and overdue work, upcoming tests, today’s classes and your grade snapshot. Work on next and quiz study suggestions link to real tasks. Study history shows tracked time; add offline study time from a task when needed.' },
+                { route: 'gpa', sel: '#school-semester-select', title: 'Read grades for the right semester', text: 'Choose Semester 1 or 2 to filter classes and scores. Open a class card for category weights, individual scores, assignments and study guidance. Grade targets are goals, not earned grades; ungraded work is not automatically a zero.' },
+                { route: 'gpa', sel: '#open-target-gpa-btn', title: 'Set class and GPA goals', text: 'Choose exact percentage targets, or ask a GPA goal to suggest balanced class targets. Lock targets you want to keep. Review the preview and required scores on saved work before Apply; Cancel does not change your goals.', action: '#open-target-gpa-btn' },
+                { route: 'gpa', sel: '.finals-calculator', title: 'Plan for finals', text: 'Select a class to use its current-semester grades and saved percentage target. Each value can instead be Manual. Enter the final’s overall course weight from your teacher; it is not guessed from a category. Estimates show the score needed and possible course-grade range without changing real grades.', change: '#finals-exam-weight' },
+                { route: 'grade-scenarios', sel: '.scenario-toolbar', title: 'Try what-if grades', text: 'Create a named scenario, add hypothetical assignments with points and categories, or change existing scores in the scenario. Compare projected class grades and GPA. Scenarios save separately and sync with your account; they never overwrite actual grades.' },
+                { route: 'analytics', sel: '.analytics-controls', title: 'Review your progress', text: 'Analytics charts dated class grades or GPA with time-range and display controls. Study activity and deck readiness help you see what needs practice. Add real scored work to build grade history; charts need to load online once before offline use.' },
+                { route: 'tasks', sel: '.assignment-filters', title: 'Manage tasks, completion and scores', text: 'Search or filter work by class and status. Assignments and quizzes/tests have separate lists. Mark finished work complete, then record its score when it returns; completed does not mean graded. Waiting for grade keeps those items accessible. Edit due dates and estimated effort as plans change.' },
+                { route: 'planner', sel: '#planner-day-queue', title: 'Plan a day, week or month', text: 'Day suggests a realistic work queue using deadlines, effort and available minutes. Week and Month help you look ahead. Set a work date separately from its due date, carry unfinished work forward, and use Work on this to track progress. Defaults and days off live in Study time preferences.' },
+                { route: 'calendar', sel: '.calendar-toolbar', title: 'Keep events and deadlines together', text: 'Browse months or return to Today. Select a day to see its agenda, add an assignment or quiz/test, or create a personal event. Personal events are separate from graded work and can be edited or deleted without changing assignments.' },
+                { route: 'schedule', sel: '#schedule-form', title: 'Build your class schedule', text: 'Choose a period for each class and save. Home uses the day’s rotation to show upcoming classes. You can also import your schedule; unchanged imported rotations and times are preserved, while editing a period replaces that copied schedule.' },
+                { route: 'study-manage', sel: '#create-deck-btn', title: 'Organize and edit your study sets', text: 'Create, search, sort and edit your sets, or import cards. Link sets to a class or assessment so study suggestions find the right material. The editor supports card changes and sharing options; save before sending or publishing. Private sets stay private unless you choose to share.' },
+                { route: 'importer', sel: '.importer-top', title: 'Import flashcards', text: 'Paste terms and answers or build cards by hand, review the results and save a set. Link it to a class or test if useful. This is separate from Import school data, which updates classes, grades and schedules.' },
+                { route: 'flashcard', sel: '#deck-grid', title: 'Choose how you practice', text: 'Study uses spaced review for long-term learning; Cram is for focused test prep. Ask with the term, definition or mixed sides, and think-and-reveal or type an answer. Reveal feedback and rate recall honestly. Active study is tracked automatically; idle or hidden pages do not keep earning time.' },
+                { route: 'study-discover', sel: '.community-heading', title: 'Discover sets and share with Buds', text: 'Search community sets, preview cards and add a copy to your library. Received Bud sets are here too. Sharing options can send a snapshot to one Bud or publish publicly; these are different audiences. Revoking a share cannot remove copies others already saved. Online features require a connection; sending and publishing require an account.' },
+                { route: 'exam-arcade', sel: '#exam-arcade-view .view-header', title: 'Practice tests and drills', text: 'Pick a set for quizzes, drills or a practice test. Choose available question and answer options, review feedback and practice missed material. These practice results stay private and do not become real class grades.' },
+                { route: 'multiplayer', sel: '.multiplayer-tabs', title: 'Play solo, host or join', text: 'Choose a game and flashcard set. Singleplayer uses computer players; hosting opens a room for friends to join by code. Correct answers refill game resources. Fishing haul is measured in lbs, separately from catch count. Read Controls for keyboard or touch actions; in-game Settings can show or hide touchscreen controls immediately and save your preference. A live room can also be joined from the sign-in page without an account.' },
+                { route: 'friends', sel: '#friend-add-form', title: 'Connect with Buds', text: 'Use a username to send a Bud request, accept incoming requests or manage your Bud list. View shared profiles and send saved set snapshots through sharing options. Buds require an account and a connection; private course lists and grades are not published to find friends.' },
+                { route: this.classrooms?.available() ? 'classes' : 'gpa', sel: '#workspace-tabs', title: 'Classrooms and school community', text: 'At supported schools, signed-in students join teacher classrooms explicitly by code, then use class resources, shared sets and discussions. Teachers manage their own classes and resources, not students’ private schoolwork. Schoolmate discovery is optional; saving a private class never enrolls you in a classroom.' },
+                { route: 'leaderboard', sel: '.leaderboard-habit-card', title: 'Study streaks and leaderboards', text: 'Five minutes of study keeps your daily streak. Review daily, weekly, monthly or all-time study-time rankings when online. Optional public study statistics are separate from private grades; choose your sharing preferences in Profile.' },
+                { route: 'profile', sel: '#profile-view .shop-top', title: 'Your profile and privacy choices', text: 'With an account, edit your username and optional public details, preview your public profile and choose which study statistics to share. Leave optional details blank if you prefer. School discovery is a separate choice. Your grades and private study records do not become public profile details.' },
+                { route: 'inventory', sel: '#inventory-character-studio', title: 'Customize your character in Locker', text: 'Build your default character with free feature and clothing options, then equip owned costumes, hats, accessories and auras. Rotate or zoom the large preview to inspect your look. Guests can customize locally; accounts earn and keep collectible rewards.' },
+                { route: 'shop', sel: '#shop-view .character-catalog-heading', title: 'Browse the Shop', text: 'Spend earned coins on available cosmetics or boxes. Open Locker to preview, customize and equip owned items. Costumes keep their designed features; switching back preserves your custom default character. Collecting items is optional.' },
+                { route: 'settings', sel: '#settings-view .settings-grid', title: 'Set study and app preferences', text: 'General settings controls your start page and default Tasks status. Expand Flashcard preferences for study mode, answer style and direction; expand Study time preferences for workdays, daily minutes and days off. Replay this guide here whenever you need it.' },
+                { route: 'settings-school', sel: '.settings-school-card', title: 'School, GPA history and year-end review', text: 'Choose a supported school or Other / prefer not to say for custom classes. Set semester/calendar dates and past GPA/credits only for years not already archived. Save Profile to apply school changes. After the year ends, review final grades before archiving; sets and study history stay, and you choose whether to reset classes.' },
+                { route: 'appearance', sel: '#appearance-view .appearance-grid', title: 'Appearance and game performance', text: 'Choose dark, light or device appearance, a color scheme, and automatic or explicit touch controls. Game performance can reduce detail and rendering resolution on slower devices. Some palettes are unlockable; basic display controls remain available.' },
+                { route: 'sound', sel: '#sound-view .appearance-grid', title: 'Audio and focus sounds', text: 'Control interface effects, game sounds and music separately and preview a track here. The audio mixer also offers focus sounds with individual levels. Games use their own music; previews and your mute settings are independent controls.' },
+                { route: 'settings-data', sel: '[data-settings-panel="data"]', title: 'Protect and back up your data', text: 'Local study works without an account; connect one for encrypted cloud sync. Device copies are readable in this browser profile, so use a private device. Download and verify an encrypted backup and keep its passphrase separately. Restore replaces data; clearing a device is not account deletion. Review warnings before either action; lost encryption credentials cannot be recovered.' },
+                ...(this.canAccessStaff && !window.StudBudCloud?.offlineMode ? [{ route: 'admin', sel: '.admin-tabs', title: 'Staff tools', text: 'Your role enables staff tools for permitted moderation and support tasks. Use only the controls available to your role and handle reports privately. These tools are not part of students’ private grade management.' }] : []),
+                { route: 'about', sel: '#about-view .about-card', title: 'Help, reports and offline access', text: 'Help includes app information and announcements. Use Report a problem for private bugs, behavior concerns or data requests; never post passwords or student records in public issues. Install StudBud from your browser for quick access and open online once to cache offline assets. Sync, discovery and multiplayer still need a connection. You can replay or jump around this guide from General settings.' }
             ];
         }
 
@@ -10536,12 +10610,23 @@
             this.plannerScope = 'day';
             this.plannerDate = '';
             this.endTutorialUI();
+            this.activeTutorialSteps = this.tutorialSteps();
             this.tutorialReturnFocus = document.activeElement;
             this.tutorialStep = 0;
             const root = document.createElement('div');
             root.id = 'tutorial-root';
             root.innerHTML = `<svg class="tutorial-connector" aria-hidden="true"><path></path><circle r="4"></circle></svg><div class="tutorial-spot" hidden></div><section class="tutorial-card" aria-label="Quick start guide"><div class="tutorial-brand"><span class="tutorial-brand-icon"><i class="fas fa-route" aria-hidden="true"></i></span><span class="tutorial-brand-copy"><strong>QUICK START</strong><small>Try it yourself</small></span><button type="button" class="icon-btn" data-tour="collapse" aria-label="Hide guide details" aria-expanded="true"><i class="fas fa-minus" aria-hidden="true"></i></button><button type="button" class="icon-btn tutorial-close" data-tour="skip" aria-label="Close tutorial"><i class="fas fa-times" aria-hidden="true"></i></button></div><ol class="tutorial-path" aria-label="Tutorial steps">${this.tutorialSteps().map((step, index) => `<li><button type="button" data-tour-step="${index}" aria-label="${index + 1}. ${this.escapeHTML(step.title)}">${index + 1}</button></li>`).join('')}</ol><div class="tutorial-head"><small class="tutorial-count"></small></div><div class="tutorial-copy" aria-live="polite" aria-atomic="true"><h3 id="tutorial-title"></h3><p id="tutorial-description" class="tutorial-text"></p></div><p class="tutorial-task-status" role="status"></p><div class="tutorial-buttons"><button type="button" class="secondary-btn" data-tour="back">Back</button><button type="button" class="secondary-btn" data-tour="try">Try it</button><button type="button" class="primary-btn" data-tour="next">Next</button></div></section>`;
             document.body.appendChild(root);
+            root.querySelector('.tutorial-brand-copy strong').textContent = 'STUDBUD GUIDE';
+            root.querySelector('.tutorial-card').setAttribute('aria-label', 'StudBud feature guide');
+            const jump = document.createElement('label');
+            jump.className = 'tutorial-jump';
+            jump.innerHTML = `Jump to topic<select aria-label="Jump to tutorial topic">${this.tutorialSteps().map((step, index) => `<option value="${index}">${index + 1}. ${this.escapeHTML(step.title)}</option>`).join('')}</select>`;
+            root.querySelector('.tutorial-path').before(jump);
+            jump.querySelector('select').addEventListener('change', event => {
+                this.showTutorialStep(Number(event.target.value));
+                event.target.value = String(this.tutorialStep);
+            });
             this.refreshAutomaticStudy();
             this.tutorialCompletedSteps = new Set();
             this.tutorialInitialAnswers = new Map((AppState.get('flashcards') || []).flatMap(deck =>
@@ -10660,12 +10745,14 @@
             this.toggleTutorialCollapsed(false);
             if (step.route) Router.navigate(step.route);
             root.querySelector('.tutorial-count').textContent = `Step ${this.tutorialStep + 1} of ${steps.length}`;
+            root.querySelector('.tutorial-jump select').value = String(this.tutorialStep);
             root.querySelector('#tutorial-title').textContent = step.title;
             root.querySelector('.tutorial-text').textContent = step.text;
             root.querySelectorAll('[data-tour-step]').forEach((button, stepIndex) => {
                 if (stepIndex === this.tutorialStep) button.setAttribute('aria-current', 'step');
                 else button.removeAttribute('aria-current');
             });
+            root.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
             root.querySelector('[data-tour="back"]').hidden = this.tutorialStep === 0;
             const tried = this.tutorialCompletedSteps.has(this.tutorialStep);
             root.querySelector('[data-tour="next"]').textContent = this.tutorialStep === steps.length - 1 ? 'Finish' : !tried && (step.action || step.change) ? 'Skip step' : 'Next';
@@ -10844,6 +10931,7 @@
         }
 
         endTutorialUI() {
+            this.activeTutorialSteps = null;
             this.tutorialCopyAnimation?.cancel();
             this.tutorialCopyAnimation = null;
             if (this.tutorialBackground) this.tutorialBackground.inert = this.tutorialBackgroundWasInert;
@@ -10885,7 +10973,7 @@
         }
 
         finishTutorial() {
-            AppState.set('settings', { ...AppState.get('settings'), tutorialSeen: true, tutorialVersion: 3 });
+            AppState.set('settings', { ...AppState.get('settings'), tutorialSeen: true, tutorialVersion: 4 });
             this.endTutorialUI();
             this.syncTutorialUI();
         }
@@ -11122,13 +11210,14 @@
                 : '';
             const row = player => {
                 const rank = Number(player.rank) || 0;
-                const name = `${this.escapeHTML(player.username || 'Student')} ${this.accountTagMarkup(player.username, player.tags)}`;
+                const username = this.escapeHTML(player.username || 'Student');
+                const name = `${username} ${this.accountTagMarkup(player.username, player.tags)}`;
                 const pct = Math.max(3, Math.round((Number(player.seconds) || 0) / top * 100));
                 return `<li class="study-leaderboard-row${player.is_me ? ' is-self' : ''}${rank >= 1 && rank <= 3 ? ` podium-${rank}` : ''}">
                     <span class="study-leaderboard-rank">${rank >= 1 && rank <= 3 ? medal[rank - 1] : (rank || '—')}</span>
                     ${this.multiplayerAvatarMarkup(this.profileCosmetics(player), false, 'study-leaderboard-avatar')}
                     <div class="study-leaderboard-main"><strong>${player.user_id ? `<button type="button" class="link-btn study-leaderboard-name" data-action="view-profile" data-id="${this.escapeHTML(player.user_id)}">${name}</button>` : name}${player.is_me ? ' <em class="you-badge">you</em>' : ''}${streakChip(player)}</strong><span class="study-leaderboard-bar"><i style="width:${pct}%"></i></span></div>
-                    <span class="study-leaderboard-time">${fmt(player.seconds)}</span>${player.user_id && !player.is_me ? `<button type="button" class="secondary-btn study-leaderboard-profile" data-action="view-profile" data-id="${this.escapeHTML(player.user_id)}" aria-label="View ${name}'s profile"><i class="fas fa-user" aria-hidden="true"></i><span> Profile</span></button>` : '<span class="study-leaderboard-profile-spacer"></span>'}</li>`;
+                    <span class="study-leaderboard-time">${fmt(player.seconds)}</span>${player.user_id && !player.is_me ? `<button type="button" class="secondary-btn study-leaderboard-profile" data-action="view-profile" data-id="${this.escapeHTML(player.user_id)}" aria-label="View ${username}'s profile"><i class="fas fa-user" aria-hidden="true"></i><span> Profile</span></button>` : '<span class="study-leaderboard-profile-spacer"></span>'}</li>`;
             };
             const podium = board.length >= 3 ? `<li class="study-podium">${[1, 0, 2].map(i => {
                 const p = board[i];
@@ -12396,6 +12485,15 @@
         }
 
         handleChange(event) {
+            if (['finals-course', 'finals-current-source', 'finals-target-source'].includes(event.target.id)) {
+                if (event.target.id === 'finals-course') {
+                    for (const kind of ['current', 'target']) {
+                        document.getElementById(`finals-${kind}-source`).value = event.target.value ? 'auto' : 'manual';
+                    }
+                }
+                this.updateFinalsCalculator();
+                return;
+            }
             if (['community-deck-course', 'community-deck-library', 'community-deck-sort'].includes(event.target.id)) {
                 this.renderCommunityDeckResults();
                 return;
@@ -12657,6 +12755,8 @@
             } else if (event.target.id === 'game-touch-controls') {
                 if (!['auto', 'on', 'off'].includes(event.target.value)) throw new Error('Choose Auto, Always show, or Always hide for game controls.');
                 AppState.set('settings', { ...AppState.get('settings'), gameTouchControls: event.target.value });
+                this.arcadeSession?.updateTouchControls?.();
+                this.practiceSession?.updateTouchControls?.();
             } else if (event.target.id === 'sfx-ui' || event.target.id === 'sfx-game') {
                 this.updateGameAudio({ [event.target.id === 'sfx-ui' ? 'ui' : 'game']: event.target.checked });
             } else if (event.target.id === 'music-on') {

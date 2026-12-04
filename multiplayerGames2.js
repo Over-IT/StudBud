@@ -814,7 +814,7 @@
         constructor(s) {
             super(s, 3600, 1800);
             this.title = 'River Fishing';
-            this.scoreGoal = false; this.goalUnit = 'fish pts'; this.goalLabel = 'Haul';
+            this.scoreGoal = false; this.goalUnit = 'lbs'; this.goalLabel = 'Haul (lbs)';
             const r = mulberry32(s.seed);
             this.bank = 210;
             this.me.x = 400; this.me.y = this.H / 2; this.me.r = 38; this.baseSpeed = 235;
@@ -920,7 +920,7 @@
                 if (Math.random() < dt * 30) this.particles.burst(me.x + 30, me.y + (Math.random() - .5) * 50, '#e0f2fe', 2, 120, .35, 3);
             } else if (this.surfT > 0) {
                 const bonus = this.surfT >= 1 ? Math.round(this.surfT * SURF_POINTS) : 0;
-                if (bonus) { this.haul += bonus; s.addScore(bonus); s.toast(`Rode the wave ${this.surfT.toFixed(1)}s: +${bonus} fish pts`, '#7dd3fc'); }
+                if (bonus) { this.haul += bonus; s.addScore(bonus); s.toast(`Rode the wave ${this.surfT.toFixed(1)}s: +${bonus} lbs`, '#7dd3fc'); }
                 this.surfT = 0;
             }
             const drift = { x: 24 * shelter + this.surgePush, y: 0 };
@@ -994,7 +994,7 @@
                     s.sfx('whirlpool', 1200);
                     const lost = Math.min(this.haul, Math.ceil(this.haul * 0.12));
                     if (lost) { this.haul -= lost; s.addScore(-lost); this.catches = Math.max(0, this.catches - 1); }
-                    s.toast(lost ? `Whirlpool! Hold on — lost ${lost} fish pts` : 'Whirlpool! Hold on for the launch', '#a5f3fc');
+                    s.toast(lost ? `Whirlpool! Hold on — lost ${lost} lbs` : 'Whirlpool! Hold on for the launch', '#a5f3fc');
                     this.particles.burst(me.x, me.y, '#67e8f9', 16, 220, 0.55, 4);
                 }
             }
@@ -1049,7 +1049,7 @@
                         const bonus = Math.round(got * (1 + (this.combo - 1) * 0.15));
                         s.addScore(bonus); this.haul += bonus;
                         s.sfx('catch');
-                        s.toast(`+${bonus} fish${this.combo > 1 ? ` · x${this.combo} combo` : ''}`, '#7dd3fc');
+                        s.toast(`+${bonus} lbs${this.combo > 1 ? ` · x${this.combo} combo` : ''}`, '#7dd3fc');
                     } else { this.combo = 0; this.particles.burst(n.x, n.y, '#e0f2fe', 10, 120, 0.4, 3); }
                 }
             }
@@ -1057,7 +1057,7 @@
                 if (c.until > now) continue;
                 if (dist(me.x, me.y, c.x, c.y) < 42) {
                     const opened = s.ask(correct => {
-                        if (correct) { s.refill(); s.addScore(90); this.haul += 90; s.toast('Treasure chest: +90', '#fbbf24'); this.particles.burst(c.x, c.y, '#fbbf24', 28, 300, 0.8, 5); }
+                        if (correct) { s.refill(); s.addScore(90); this.haul += 90; s.toast('Treasure chest: +90 lbs', '#fbbf24'); this.particles.burst(c.x, c.y, '#fbbf24', 28, 300, 0.8, 5); }
                         else if (correct === false) s.toast('The chest sank!', '#f87171');
                     });
                     if (opened) { c.until = now + 1; s.emit({ k: 'ch', i: c.i, u: +(now + 1).toFixed(1) }); }
@@ -1079,7 +1079,7 @@
             if (lose > 0) {
                 this.haul -= lose; s.addScore(-lose);
                 this.catches = Math.max(0, this.catches - Math.ceil(this.catches * 0.1));
-                s.toast(`Crash! Lost ${lose} fish pts`, '#f87171');
+                s.toast(`Crash! Lost ${lose} lbs`, '#f87171');
             } else s.toast('Crash!', '#f87171');
         }
 
@@ -1105,7 +1105,7 @@
             this.duel = { opp: oppId, token, resolved: false, won: null };
             const name = s.roster.get(oppId)?.nickname || 'a rival';
             this.hurt = Math.max(this.hurt, 0.5);
-            s.ask(() => { }, `First correct answer steals 25% of ${name}'s fish`, true, {
+            s.ask(() => { }, `First correct answer steals 25% of ${name}'s haul`, true, {
                 cardIndex: ci, force: true, seed: (token ^ (ci * 2654435761)) >>> 0, duel: name, seconds: DUEL_SECONDS,
                 onAnswer: correct => { if (correct) this.duelWin(oppId, token); }
             });
@@ -1120,7 +1120,7 @@
             d.resolved = true; d.won = { amt, t: clock(s) };
             this.haul += amt; s.addScore(amt);
             s.emit({ k: 'dw', to: oppId, i: token, a: amt, t: d.won.t });
-            s.toast(amt ? `Duel won! Stole ${amt} fish pts` : 'Duel won!', '#4ade80');
+            s.toast(amt ? `Duel won! Stole ${amt} lbs` : 'Duel won!', '#4ade80');
             this.particles.burst(this.me.x, this.me.y, '#4ade80', 20, 240, 0.6, 4);
         }
 
@@ -1137,10 +1137,10 @@
             const lose = Math.min(this.haul, ev.a || 0);
             this.haul -= lose; s.addScore(-lose);
             if (s.question) s.closeQuestion(true);
-            s.toast(lose ? `Too slow! They stole ${lose} fish pts` : 'Too slow! They won the duel', '#f87171');
+            s.toast(lose ? `Too slow! They stole ${lose} lbs` : 'Too slow! They won the duel', '#f87171');
         }
 
-        goalText() { return `Haul ${this.haul} · ${this.catches} fish${this.combo > 1 ? ` · combo x${this.combo}` : ''}`; }
+        goalText() { return `Haul ${this.haul} lbs · ${this.catches} fish${this.combo > 1 ? ` · combo x${this.combo}` : ''}`; }
         bankShelter(y) {
             const k = clamp((Math.min(y - this.bank, this.H - this.bank - y) - 80) / 100, 0, 1);
             return k * k * (3 - 2 * k);
@@ -1152,7 +1152,7 @@
                 x: (phase - 28) / SURGE_ACTIVE * (this.W + 500) - 250 };
         }
         touchLayout() { return { stick: true, buttons: [] }; }
-        hint() { return 'WASD steer (3 Energy/s) · click cast (4 Energy) · surf waves for points or hold left for 1.5s to paddle through · pale shallows shelter you · nearby rivals trigger 8s question duels: first correct answer steals fish · whirlpools spin and launch you · Q recharge'; }
+        hint() { return 'WASD steer (3 Energy/s) · click cast (4 Energy) · surf waves for bonus lbs or hold left for 1.5s to paddle through · pale shallows shelter you · nearby rivals trigger 8s question duels: first correct answer steals haul · whirlpools spin and launch you · Q recharge'; }
         ex() { return { n: this.cast ? 1 : 0 }; }
 
         draw(ctx, w, h) {

@@ -12,7 +12,20 @@
         return blocked.test(folded.replace(/[^a-z]/g, '')) || blockedWord.test(folded);
     }
 
+    function hasPrivateInfo(value) {
+        const folded = String(value || '').normalize('NFKC').toLowerCase();
+        const compact = folded.replace(/[^a-z0-9]/g, '');
+        return /@|\.[a-z]{2,}|(?:[ _.-]|dot)(?:com|net|org|edu|gov|mil|io|co|us|uk)(?:$|[ _.-])/.test(folded)
+            || /parkwayschoolsnet|gmailcom|yahoocom|outlookcom|hotmailcom|icloudcom|aolcom|protonmailcom|protonme/.test(compact)
+            || /[0-9](?:[\s_().+-]*[0-9]){6,}/.test(folded);
+    }
+
     function assertAllowed(value, label = 'Name') {
+        if (hasPrivateInfo(value)) {
+            const error = new Error(`${label} may contain private information. Do not use email addresses, email domains, phone numbers, or long identifying numbers.`);
+            error.code = 'PRIVATE_NAME';
+            throw error;
+        }
         if (isBlocked(value)) {
             const error = new Error(`${label} contains inappropriate language. Please choose a different name.`);
             error.code = 'INAPPROPRIATE_NAME';
@@ -21,5 +34,5 @@
         return value;
     }
 
-    window.StudBudNameModeration = Object.freeze({ isBlocked, assertAllowed });
+    window.StudBudNameModeration = Object.freeze({ isBlocked, hasPrivateInfo, assertAllowed });
 })();

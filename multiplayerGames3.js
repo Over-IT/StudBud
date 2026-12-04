@@ -351,6 +351,7 @@
         constructor(s) {
             super(s);
             this.title = 'Fishing Frenzy';
+            this.scoreUnit = 'lbs'; this.scoreLabel = 'Haul (lbs)';
             this.st = 0; // 0 idle, 1 charge, 2 wait, 3 bite, 4 reel
             this.power = 0; this.dir = 1; this.depth = 0.5; this.timer = 0; this.anim = 0;
             this.zone = { y: 150, v: 0 }; this.fishY = 150; this.fishT = 150; this.prog = 0.3; this.target = null; this.targetType = 0;
@@ -373,7 +374,7 @@
         openChest() {
             if (this.chests < 1 || this.st !== 0) return;
             const opened = this.s.ask(correct => {
-                if (correct) { this.s.refill(); this.s.addScore(90); this.s.toast('Treasure! +90', '#fbbf24'); }
+                if (correct) { this.s.refill(); this.s.addScore(90); this.s.toast('Treasure! +90 lbs', '#fbbf24'); }
                 else if (correct === false) this.s.toast('The chest was empty…', '#f87171');
             }, undefined, true);
             if (opened) this.chests--;
@@ -427,7 +428,7 @@
                     const pts = this.catchPoints(this.targetType, this.combo);
                     s.addScore(pts);
                     s.sfx('catch');
-                    this.say(`${this.target.name}! +${pts}${this.combo > 1 ? ` · combo x${this.combo}` : ''}`, this.target.color);
+                    this.say(`${this.target.name}! +${pts} lbs${this.combo > 1 ? ` · combo x${this.combo}` : ''}`, this.target.color);
                     this.bag.unshift(this.target); this.bag.length = Math.min(this.bag.length, 6);
                     if (Math.random() < 0.14 + this.targetType * 0.06) { this.chests++; s.toast('Treasure chest found! Press C to open it.', '#fbbf24'); }
                     this.st = 0;

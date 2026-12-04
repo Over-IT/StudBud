@@ -1045,8 +1045,8 @@
             const password = document.getElementById('signup-password').value;
             const school = document.getElementById('signup-school').value;
             try {
-                this.usernameEmail(username);
                 window.StudBudNameModeration.assertAllowed(username, 'Username');
+                this.usernameEmail(username);
             } catch (error) {
                 this.setAuthStatus(error.message, true);
                 return;

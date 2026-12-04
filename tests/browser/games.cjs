@@ -41,6 +41,48 @@ async function runGameLayoutChecks(page) {
         }
     }
     await page.locator('[data-multiplayer-tab="host"]').click();
+    const savedTouch = await page.evaluate(() => window.NexusApp.AppState.get('settings').gameTouchControls);
+    try {
+        await setGameDeck(page);
+        await startPractice(page, 'river', 0);
+        assert.equal(await page.locator('.mpg-score > span').textContent(), 'Haul (lbs)');
+        await page.locator('.mpg-audio-settings > summary[aria-label="Settings"]').click();
+        const touch = page.getByRole('checkbox', { name: 'Touchscreen controls', exact: true });
+        await touch.check();
+        for (const enabled of [false, true]) {
+            await touch.setChecked(enabled);
+            assert.equal(await page.locator('.mpg-overlay').evaluate(el => el.classList.contains('has-touch')), enabled,
+                `${diagnostic}: in-game toggle applies immediately`);
+            assert.equal(await page.evaluate(() => window.NexusApp.AppState.get('settings').gameTouchControls), enabled ? 'on' : 'off',
+                'in-game changes save the shared touch preference');
+        }
+        await page.evaluate(() => window.NexusApp.closePractice());
+        await startPractice(page, 'river', 0);
+        await page.locator('.mpg-audio-settings > summary[aria-label="Settings"]').click();
+        assert.equal(await touch.isChecked(), true, 'the next game restores the saved touch preference');
+        await page.evaluate(() => {
+            const s = window.NexusApp.practiceSession;
+            s.keys.add('KeyD');
+            s.justPressed.add('Space');
+            s.mouse.down = true;
+        });
+        await touch.uncheck();
+        assert.equal(await page.evaluate(() => {
+            const s = window.NexusApp.practiceSession;
+            return s.keys.size === 0 && s.justPressed.size === 0 && !s.mouse.down;
+        }), true, 'hiding controls releases held movement and actions');
+        await page.locator('.mpg-audio-settings > summary[aria-label="Settings"]').click();
+        await page.locator('.mpg-leave').click();
+        await page.locator('.mpg-results').waitFor({ state: 'visible' });
+        assert.match(await page.locator('.mpg-results [aria-label="Final standings"] b').first().innerText(), /\d[\d,]* lbs$/);
+        await page.locator('.mpg-exit').click();
+    } finally {
+        await page.evaluate(savedTouch => {
+            const app = window.NexusApp;
+            app.closePractice();
+            app.AppState.set('settings', { ...app.AppState.get('settings'), gameTouchControls: savedTouch });
+        }, savedTouch);
+    }
 }
 
 async function setGameDeck(page) {
@@ -156,11 +198,20 @@ module.exports = async function runGameChecks(page) {
         });
         assert.ok(state.time > 0 && state.width > 0 && state.height > 0, `${mode}: simulation renders and advances`);
         assert.equal(state.invalidActors, false, `${mode}: actor positions remain finite`);
+        if (['river', 'frenzy', 'fishing'].includes(mode)) {
+            assert.equal(await page.locator('.mpg-score > span').textContent(), 'Haul (lbs)', `${mode}: live score identifies pounds`);
+            assert.match(await page.locator('.mpg-board b').first().innerText(), / lbs$/, `${mode}: live standings use pounds`);
+        }
         const sorted = samples.slice().sort((a, b) => a - b);
         const p95 = sorted[Math.floor((sorted.length - 1) * 0.95)];
         console.log(`${mode}: browser frame-time p95=${p95.toFixed(1)} ms, max=${sorted.at(-1).toFixed(1)} ms, frames >50 ms=${samples.filter(ms => ms > 50).length}/${samples.length}`);
         await page.locator('.mpg-leave').click();
         await page.locator('.mpg-results').waitFor({ state: 'visible' });
+        if (['river', 'frenzy', 'fishing'].includes(mode)) {
+            for (const value of await page.locator('.mpg-results [aria-label="Final standings"] b').allTextContents()) {
+                assert.match(value, / lbs$/, `${mode}: final standings use pounds`);
+            }
+        }
         await page.locator('.mpg-exit').click();
         await page.waitForFunction(() => !window.NexusApp.practiceSession);
         assert.equal(await page.locator('.mpg-overlay').count(), 0, `${mode}: game overlays are released`);

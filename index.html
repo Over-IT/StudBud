@@ -59,7 +59,8 @@
                 <details class="auth-compatibility"><summary>Older account sign-in</summary><label class="auth-remember"><input id="login-legacy-auth" type="checkbox"><span>Allow one-time compatibility sign-in</span></label><p class="settings-hint">Only for an account created before private sign-in. This may send your original password to the authentication provider once, then upgrade the account after it unlocks. New accounts do not need this.</p></details>
             </form>
             <form id="signup-form" class="auth-form hidden">
-                <label>Username (3–24 letters, numbers, or underscores)<input id="signup-username" type="text" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" title="Use 3–24 letters, numbers, or underscores." required></label>
+                <label>Username (3–24 letters, numbers, or underscores)<input id="signup-username" type="text" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" title="Use 3–24 letters, numbers, or underscores. No email domains or long identifying numbers." aria-describedby="signup-username-hint" required></label>
+                <p id="signup-username-hint" class="settings-hint">Choose a non-identifying nickname. No email addresses or domains (including parkwayschools.net), phone numbers, or sequences of 7 or more digits, even with separators. Short gaming numbers are OK.</p>
                 <label>Password (at least 12 characters)<input id="signup-password" type="password" autocomplete="new-password" minlength="12" required></label>
                 <label>Confirm password<input id="signup-password-confirm" type="password" autocomplete="new-password" minlength="12" required></label>
                 <label>School<select id="signup-school" required aria-describedby="signup-school-hint"><option value="">Choose your school…</option><option value="pchs">Parkway Central High School</option><option value="pnhs">Parkway North High School</option><option value="pshs">Parkway South High School</option><option value="pwhs">Parkway West High School</option><option value="other">Other / prefer not to say</option></select></label>
@@ -247,7 +248,7 @@
                     <div class="dashboard-grid">
                         <section id="tutorial-banner" class="glass-card widget full-width tutorial-banner hidden" aria-labelledby="tutorial-banner-title">
                             <div class="tutorial-banner-icon" aria-hidden="true"><i class="fas fa-wand-magic-sparkles"></i></div>
-                            <div class="tutorial-banner-text"><h3 id="tutorial-banner-title">New to StudBud? Take the quick tour</h3><p class="study-guidance-intro">Classes, planning, study sets and games in 2 minutes.</p></div>
+                            <div class="tutorial-banner-text"><h3 id="tutorial-banner-title">Explore what StudBud can do</h3><p class="study-guidance-intro">Hands-on setup, then a guide to every workspace. Jump to any topic.</p></div>
                             <div class="tutorial-banner-actions"><button class="primary-btn" type="button" data-action="start-tutorial"><i class="fas fa-play"></i> Start tour</button><button class="secondary-btn" type="button" data-action="dismiss-tutorial">Maybe later</button></div>
                         </section>
                         <div class="glass-card widget priority-widget">
@@ -327,13 +328,24 @@
                         <div class="view-header">
                             <div><h3 id="finals-calculator-title">Finals calculator</h3><p>Find the score you need on a final to reach your course-grade goal.</p></div>
                         </div>
-                        <p class="settings-hint">Enter your grade before the final and the final exam’s percentage of your overall course grade.</p>
+                        <p class="settings-hint">Use a saved class from the semester shown above, or enter everything manually. These estimates never change your saved grades or goals.</p>
+                        <label for="finals-course">Class<select id="finals-course"><option value="">Manual (no class)</option></select></label>
                         <div class="finals-calculator-fields">
-                            <label for="finals-current-grade">Current grade (%)<input id="finals-current-grade" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 82"></label>
-                            <label for="finals-target-grade">Desired course grade (%)<input id="finals-target-grade" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 90"></label>
+                            <div>
+                                <label for="finals-current-source">Current grade source<select id="finals-current-source" disabled><option value="auto">Saved class grades</option><option value="manual" selected>Manual</option></select></label>
+                                <label for="finals-current-grade">Current grade (%)<input id="finals-current-grade" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="e.g. 82" aria-describedby="finals-current-hint"></label>
+                                <small id="finals-current-hint" class="settings-hint">Enter your grade before the final.</small>
+                            </div>
+                            <div>
+                                <label for="finals-target-source">Target source<select id="finals-target-source" disabled><option value="auto">Saved class target</option><option value="manual" selected>Manual</option></select></label>
+                                <label for="finals-target-grade">Desired course grade (%)<input id="finals-target-grade" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="e.g. 90" aria-describedby="finals-target-hint"></label>
+                                <small id="finals-target-hint" class="settings-hint">Enter your course-grade goal.</small>
+                            </div>
                             <label for="finals-exam-weight">Final exam weight (%)<input id="finals-exam-weight" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 20"></label>
                         </div>
+                        <p class="settings-hint">Confirm the final's overall course weight with your teacher; category weights are not necessarily exam weights. Assumes the current grade excludes the final, no other remaining work, a 0–100% final score, and no grade rounding. Use What-if grades for individual assignments or category-based scenarios.</p>
                         <p id="finals-calculator-result" class="finals-calculator-result" role="status" aria-live="polite">Enter all three percentages to calculate the score you need.</p>
+                        <p id="finals-calculator-range" class="settings-hint"></p>
                     </section>
                     <section id="academic-year-history" class="academic-year-history" aria-label="Previous school years"></section>
                     <details id="transcript-section" class="glass-card full-width workspace-disclosure">
@@ -1003,7 +1015,8 @@
                             <h2>Username</h2>
                             <div class="form-group">
                                 <label for="settings-username">Username (3–24 letters, numbers, or underscores)</label>
-                                <input type="text" id="settings-username" maxlength="24" autocomplete="off" pattern="[A-Za-z0-9_]{3,24}">
+                                <input type="text" id="settings-username" maxlength="24" autocomplete="off" pattern="[A-Za-z0-9_]{3,24}" aria-describedby="username-privacy-hint">
+                                <p id="username-privacy-hint" class="settings-hint">Use a non-identifying nickname, not an email address/domain, phone number or long identifying number. Sequences of 7 or more digits are blocked, even with separators; short gaming numbers are OK.</p>
                             </div>
                             <p id="username-hint" class="settings-hint">Changeable once every 7 days.</p>
                             <p id="username-status" class="community-status" role="status" aria-live="polite"></p>
@@ -1271,8 +1284,8 @@
                         </div>
 
                         <div data-settings-panel="general" class="settings-wide"><div class="glass-card hidden settings-guide-card" id="tutorial-card">
-                            <div><h3 class="settings-section-heading"><i class="fas fa-route" aria-hidden="true"></i> Quick start guide</h3>
-                            <p>Eight short steps. Skip anything you know.</p></div>
+                            <div><h3 class="settings-section-heading"><i class="fas fa-route" aria-hidden="true"></i> StudBud guide</h3>
+                            <p>Setup and every workspace, including finals, sharing and privacy. Jump to a topic or skip anything you know.</p></div>
                             <button class="primary-btn" type="button" data-action="start-tutorial">Try the guide <i class="fas fa-arrow-right" aria-hidden="true"></i></button>
                         </div></div>
 

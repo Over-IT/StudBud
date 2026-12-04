@@ -893,7 +893,7 @@
         // What the leaderboard shows for a player: the number their game is actually won by.
         valueText(row) {
             if (this.game?.scoreGoal === false) return this.game.formatValue ? this.game.formatValue(row.g) : `${row.g.toLocaleString()} ${this.game.goalUnit || 'pts'}`;
-            return `${row.s.toLocaleString()} pts`;
+            return `${row.s.toLocaleString()} ${this.game?.scoreUnit || 'pts'}`;
         }
 
         checkEnd() {
@@ -1427,6 +1427,7 @@
                                     <option value="quality" ${graphicsMode === 'quality' ? 'selected' : ''}>Quality</option>
                                 </select>
                             </label>
+                            <label><input type="checkbox" data-controls="touch" ${shouldUseTouchControls(window.NexusApp?.AppState?.get?.('settings')?.gameTouchControls || 'auto') ? 'checked' : ''}> Touchscreen controls</label>
                             <label>Game volume <input type="range" min="0" max="100" value="${Math.round((window.StudBudSfx?.settings.volume ?? .7) * 100)}" data-audio="volume"></label>
                             <label>Music volume <input type="range" min="0" max="100" value="${Math.round((window.StudBudSfx?.settings.musicVolume ?? .5) * 100)}" data-audio="musicVolume"></label>
                             <label><input type="checkbox" data-audio="game" ${window.StudBudSfx?.settings.game !== false ? 'checked' : ''}> Game sounds</label>
@@ -1538,6 +1539,13 @@
                     this.setGraphicsMode(event.target.value);
                     return;
                 }
+                if (event.target.dataset.controls === 'touch') {
+                    this.touchControlsMode = event.target.checked ? 'on' : 'off';
+                    const state = window.NexusApp?.AppState;
+                    state?.set('settings', { ...state.get('settings'), gameTouchControls: this.touchControlsMode });
+                    this.updateTouchControls();
+                    return;
+                }
                 const key = event.target.dataset.audio;
                 if (!key) return;
                 const value = event.target.type === 'checkbox' ? event.target.checked : Number(event.target.value) / 100;
@@ -1600,12 +1608,15 @@
             const pad = overlay.querySelector('.mpg-touch');
             if (!pad) return;
             const updateTouch = () => {
-                const enabled = shouldUseTouchControls(window.NexusApp?.AppState?.get('settings')?.gameTouchControls || 'auto');
+                const enabled = shouldUseTouchControls(window.NexusApp?.AppState?.get('settings')?.gameTouchControls || this.touchControlsMode || 'auto');
+                const toggle = overlay.querySelector('[data-controls="touch"]');
+                if (toggle) toggle.checked = enabled;
                 if (overlay.classList.contains('has-touch') === enabled) return;
                 overlay.classList.toggle('has-touch', enabled);
                 this.keys.clear();
                 this.justPressed.clear();
                 this.resetTouchStick?.();
+                this.resetTouchButtons?.();
                 overlay.querySelectorAll('.mpg-touch button.on').forEach(button => button.classList.remove('on'));
                 this.mouse.down = false;
                 this.mouse.rdown = false;
@@ -1613,8 +1624,9 @@
                 this.mouse.rpressed = false;
                 this.resize();
             };
+            this.updateTouchControls = updateTouch;
             overlay.classList.toggle('has-touch',
-                shouldUseTouchControls(window.NexusApp?.AppState?.get('settings')?.gameTouchControls || 'auto'));
+                shouldUseTouchControls(window.NexusApp?.AppState?.get('settings')?.gameTouchControls || this.touchControlsMode || 'auto'));
             const queries = ['(pointer: coarse) and (hover: none)', '(any-pointer: fine)']
                 .map(query => window.matchMedia?.(query)).filter(Boolean);
             queries.forEach(query => query.addEventListener?.('change', updateTouch));
@@ -1876,7 +1888,7 @@
             }
             const objective = this.game.scoreGoal === false;
             const scoreBox = o.querySelector('.mpg-score');
-            setText(scoreBox.querySelector('span'), objective ? (this.game.goalLabel || 'Score') : 'Score');
+            setText(scoreBox.querySelector('span'), objective ? (this.game.goalLabel || 'Score') : (this.game.scoreLabel || 'Score'));
             setText(scoreBox.querySelector('strong'), objective
                 ? (this.game.formatValue ? this.game.formatValue(Math.round(this.goal)) : Math.round(this.goal).toLocaleString())
                 : Math.round(this.score).toLocaleString());

@@ -27,7 +27,7 @@ app.syncTutorialUI = () => saveEvents.push('sync-tour');
 app.finishTutorial();
 assert.deepEqual(saveEvents, ['settings', 'end-tour', 'sync-tour'], 'dismissal saves before closing the tour');
 assert.equal(state.settings.tutorialSeen, true);
-assert.equal(state.settings.tutorialVersion, 3);
+assert.equal(state.settings.tutorialVersion, 4);
 saveEvents.length = 0;
 const check = (index, expected) => {
     app.tutorialStep = index;
@@ -68,4 +68,20 @@ check(7, false);
 state.settings.startPage = 'planner';
 check(7, true);
 assert.match(source, /\['state:changed', 'state:restored', 'courses:updated', 'assignments:updated', 'flashcards:updated'\]/);
+const studentSteps = app.tutorialSteps();
+for (const route of ['dashboard', 'gpa', 'grade-scenarios', 'analytics', 'planner', 'tasks', 'calendar', 'schedule',
+    'study-manage', 'importer', 'flashcard', 'study-discover', 'exam-arcade', 'multiplayer', 'friends',
+    'leaderboard', 'profile', 'inventory', 'shop', 'settings', 'settings-school', 'settings-data', 'appearance', 'sound', 'about']) {
+    assert.ok(studentSteps.some(step => step.route === route), `the guide covers ${route}`);
+}
+assert.ok(studentSteps.some(step => step.sel === '.finals-calculator'));
+assert.ok(!studentSteps.some(step => step.route === 'admin'), 'student tutorials never navigate to staff tools');
+app.canAccessStaff = true;
+app.classrooms = { available: () => true };
+assert.ok(app.tutorialSteps().some(step => step.route === 'admin'));
+assert.ok(app.tutorialSteps().some(step => step.route === 'classes'), 'available classrooms have a real route');
+app.activeTutorialSteps = app.tutorialSteps();
+app.classrooms.available = () => false;
+app.canAccessStaff = false;
+assert.ok(app.tutorialSteps().some(step => step.route === 'admin'), 'active tour topics stay stable if access or connectivity changes');
 console.log('Tutorial checks saved setup, real deadlines, valid budgets, selected work, three usable cards and a new rated answer; opening controls is not completion.');

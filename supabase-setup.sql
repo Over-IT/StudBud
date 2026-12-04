@@ -19,6 +19,22 @@ as $$
     from folded cross join blocked_words;
 $$;
 
+create or replace function public.studbud_name_has_private_info(p_name text)
+returns boolean
+language sql
+immutable
+set search_path = public, pg_temp
+as $$
+    with folded as (
+        select normalize(lower(coalesce(p_name, '')), NFKC) as value
+    )
+    select value ~ '@|[.][a-z]{2,}|([ _.-]|dot)(com|net|org|edu|gov|mil|io|co|us|uk)($|[ _.-])'
+        or regexp_replace(value, '[^a-z0-9]', '', 'g')
+            ~ 'parkwayschoolsnet|gmailcom|yahoocom|outlookcom|hotmailcom|icloudcom|aolcom|protonmailcom|protonme'
+        or value ~ '[0-9]([[:space:]_().+-]*[0-9]){6,}'
+    from folded;
+$$;
+
 -- Keep application indexes off Supabase's managed auth tables.
 create table if not exists public.studbud_username_claims (
     user_id uuid primary key references auth.users (id) on delete cascade deferrable initially deferred,
@@ -43,6 +59,9 @@ declare
 begin
     if tg_op = 'UPDATE' then
         if v_name is not distinct from (old.raw_user_meta_data ->> 'username') then return new; end if;
+    end if;
+    if v_name is not null and public.studbud_name_has_private_info(v_name) then
+        raise exception 'Username may contain private information. Do not use email addresses, email domains, phone numbers, or long identifying numbers.';
     end if;
     if v_name is not null and (
         v_name !~ '^[A-Za-z0-9_]{3,24}$' or public.studbud_name_is_blocked(v_name)
@@ -1382,6 +1401,9 @@ begin
         raise exception 'Guests can host up to 3 open games at once. Finish one first.';
     end if;
     if p_code !~ '^[A-HJ-NP-Z2-9]{6}$' then raise exception 'The room code is invalid.'; end if;
+    if public.studbud_name_has_private_info(v_nickname) then
+        raise exception 'Nickname may contain private information. Do not use email addresses, email domains, phone numbers, or long identifying numbers.';
+    end if;
     if char_length(v_nickname) not between 2 and 20 or v_nickname !~ '^[A-Za-z0-9 _-]+$' then
         raise exception 'Nickname must be 2–20 letters, numbers, spaces, underscores, or hyphens.';
     end if;
@@ -1482,6 +1504,9 @@ declare
     v_team integer;
 begin
     if v_user_id is null then raise exception 'Sign in to join a game.'; end if;
+    if public.studbud_name_has_private_info(v_nickname) then
+        raise exception 'Nickname may contain private information. Do not use email addresses, email domains, phone numbers, or long identifying numbers.';
+    end if;
     if char_length(v_nickname) not between 2 and 20 or v_nickname !~ '^[A-Za-z0-9 _-]+$' then
         raise exception 'Nickname must be 2–20 letters, numbers, spaces, underscores, or hyphens.';
     end if;
@@ -3015,6 +3040,9 @@ begin
     if public.studbud_is_guest() then raise exception 'Create a free account to use this. Your guest data comes with you.'; end if;
     if v_uid is null then raise exception 'Sign in first.'; end if;
     if public.studbud_is_admin() then raise exception 'The admin account''s username can''t be changed.'; end if;
+    if public.studbud_name_has_private_info(v_name) then
+        raise exception 'Username may contain private information. Do not use email addresses, email domains, phone numbers, or long identifying numbers.';
+    end if;
     if v_name !~ '^[a-z0-9_]{3,24}$' then raise exception 'Username must be 3-24 characters and contain only letters, numbers, or underscores.'; end if;
     if public.studbud_name_is_blocked(v_name) then raise exception 'Username contains inappropriate language. Please choose a different name.'; end if;
     select * into st from public.studbud_username_state where user_id = v_uid;

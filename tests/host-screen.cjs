@@ -17,6 +17,13 @@ vm.runInContext(source.slice(source.indexOf('    class AppOrchestrator'), source
     + '\nwindow.TestApp = AppOrchestrator;', sandbox);
 const A = sandbox.window.StudBudArcade, P = A.Session.prototype;
 const roster = () => new Map(['a', 'b'].map(id => [id, { id, nickname: id, score: 7 }]));
+for (const mode of ['river', 'frenzy', 'fishing']) {
+    const game = new A.games[mode]({ seed: 42 });
+    const row = { s: 1234, g: mode === 'river' ? 1234 : 2 };
+    assert.equal(P.valueText.call({ game }, row), '1,234 lbs', `${mode}: player and spectator standings display haul weight, not fish count`);
+    assert.equal(P.metric.call({ game }, row), 1234, `${mode}: changing units preserves the winning metric`);
+}
+assert.equal(P.valueText.call({ game: {} }, { s: 12 }), '12 pts', 'other score-based games keep their points unit');
 function spectator() {
     const s = Object.assign(Object.create(P), {
         spectator: true, isHost: true, user: { id: 'host' }, code: 'ABCDEF', mode: 'skyline',

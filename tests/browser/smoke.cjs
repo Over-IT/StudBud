@@ -10,6 +10,7 @@ const runPersistenceChecks = require('./persistence.cjs');
 const runCommunityChecks = require('./community-sets.cjs');
 const runHomeChecks = require('./home.cjs');
 const runBrandingChecks = require('./branding.cjs');
+const runAcademicGuideChecks = require('./academic-guide.cjs');
 
 const root = path.resolve(__dirname, '../..');
 const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
@@ -75,6 +76,12 @@ async function serve(request, response) {
                 if (name === 'desktop') await runBrandingChecks(page);
                 assert.equal(chartRequests, 0, 'studying does not load the chart library at startup');
                 assert.equal(accountLibraryRequests, 0, 'offline guest startup does not download the account SDK');
+                await runAcademicGuideChecks(page);
+                if (process.argv.includes('--academic-guide')) {
+                    assert.deepEqual(errors, [], `${name}: no uncaught browser errors`);
+                    console.log(`${name}: finals calculator integration and full tutorial navigation passed.`);
+                    continue;
+                }
                 await runHomeChecks(page);
                 if (name === 'desktop') await runPersistenceChecks(page);
                 await runSchoolImportChecks(page);

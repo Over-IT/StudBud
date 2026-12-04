@@ -33,6 +33,7 @@ assert.deepEqual({ ...app.calculateFinalExamScore(80, 85, 20) }, { status: 'impo
 assert.equal(app.calculateFinalExamScore(100, 80, 20).status, 'already-secured');
 assert.equal(app.calculateFinalExamScore(80, 84, 0).status, 'impossible');
 assert.equal(app.calculateFinalExamScore(85, 84, 0).status, 'already-secured');
+assert.equal(app.calculateFinalExamScore(80, 84, 100).requiredScore, 84);
 assert.equal(app.calculateFinalExamScore(80, 84, 101).status, 'invalid');
 for (const value of [NaN, Infinity, -1, 101]) {
     assert.equal(app.calculateFinalExamScore(value, 80, 20).status, 'invalid');
@@ -45,6 +46,9 @@ assert.equal(node('finals-calculator-result').textContent, 'You need at least 10
 node('finals-exam-weight').value = '101';
 app.updateFinalsCalculator();
 assert.match(node('finals-calculator-result').textContent, /percentages from 0 to 100/);
+node('finals-exam-weight').value = '';
+app.updateFinalsCalculator();
+assert.equal(node('finals-calculator-range').textContent, '', 'incomplete input clears stale projections');
 const scored = (id, earned, maxPoints, extra = {}) => ({
     id, courseCode: 'math', title: id, graded: true, pointsEarned: earned, maxPoints, ...extra
 });
@@ -52,6 +56,63 @@ const future = (id, maxPoints, extra = {}) => ({
     id, courseCode: 'math', title: id, kind: 'test', graded: false, status: 'pending', maxPoints, ...extra
 });
 const required = (items, target, assignments, c = course) => app.requiredCourseScore(c, items, target, assignments);
+
+{
+    state.profile = { school: 'other', currentTerm: 'S1', academicYearStart: 2026 };
+    state.courses = [
+        { ...course, term: 'FY', targetPct: 90, categories: [{ id: 'tests', weight: 80 }, { id: 'hw', weight: 20 }] },
+        { code: 'empty', title: 'No grades or target', term: 'S1' },
+        { code: 's2', title: 'Semester 2 only', term: 'S2' }
+    ];
+    state.assignments = [
+        scored('first-tests', 80, 100, { categoryId: 'tests', dueDate: '2026-10-01' }),
+        scored('first-hw', 100, 100, { categoryId: 'hw', dueDate: '2026-10-01' }),
+        scored('second-tests', 0, 100, { categoryId: 'tests', dueDate: '2027-03-01' })
+    ];
+    const saved = JSON.stringify(state);
+    app.renderFinalsCalculator();
+    assert.match(node('finals-course').innerHTML, /&lt;Math&gt;/);
+    assert.doesNotMatch(node('finals-course').innerHTML, /Semester 2 only/);
+    node('finals-course').value = 'math';
+    app.handleChange({ target: { id: 'finals-course', value: 'math' } });
+    assert.equal(node('finals-current-grade').value, '84', 'uses semester-specific category-weighted grades');
+    assert.equal(node('finals-target-grade').value, '90');
+    assert.equal(node('finals-current-grade').readOnly, true);
+    node('finals-exam-weight').value = '40';
+    app.updateFinalsCalculator();
+    assert.match(node('finals-calculator-result').textContent, /99.00%/);
+    node('finals-current-source').value = 'manual';
+    app.handleChange({ target: { id: 'finals-current-source' } });
+    node('finals-current-grade').value = '93.12345';
+    app.renderFinalsCalculator();
+    assert.equal(node('finals-current-grade').value, '93.12345', 'refreshes preserve manual overrides');
+    assert.equal(node('finals-target-grade').value, '90', 'manual current grade can be combined with an automatic target');
+    assert.equal(node('finals-current-grade').readOnly, false);
+    node('finals-current-source').value = 'auto';
+    app.updateFinalsCalculator();
+    assert.equal(node('finals-current-grade').value, '84', 'automatic mode restores the live value');
+    assert.equal(JSON.stringify(state), saved, 'calculator never writes scores or targets');
+    state.courses[0].targetPct = 0;
+    state.assignments[0].pointsEarned = 50;
+    app.renderFinalsCalculator();
+    assert.equal(node('finals-current-grade').value, '60', 'automatic grades refresh after score changes');
+    assert.equal(node('finals-target-grade').value, '0', 'a saved zero target remains valid');
+    node('finals-course').value = 'empty';
+    app.handleChange({ target: { id: 'finals-course', value: 'empty' } });
+    assert.equal(node('finals-current-grade').value, '');
+    assert.equal(node('finals-target-grade').value, '');
+    assert.match(node('finals-current-hint').textContent, /No graded work/);
+    assert.match(node('finals-target-hint').textContent, /No saved class target/);
+    node('finals-course').value = 'math';
+    app.handleChange({ target: { id: 'finals-course', value: 'math' } });
+    state.courses = [];
+    app.renderFinalsCalculator();
+    assert.equal(node('finals-course').value, '');
+    assert.equal(node('finals-current-grade').value, '', 'removed classes cannot leave stale automatic grades');
+    assert.equal(node('finals-current-source').disabled, true);
+    state.assignments = [];
+    state.profile = {};
+}
 
 const exam = future('exam', 100);
 let assignments = [scored('past', 80, 100), exam];
@@ -307,7 +368,7 @@ assert.match(source, /form\.id === 'course-goal-form'\) this\.saveCourseTarget/)
     const backgroundApp = Object.create(Object.getPrototypeOf(app));
     const rendered = [];
     for (const name of ['syncSchoolCalendar', 'syncPreferences', 'renderCourses', 'renderCampusPasteCourseOptions',
-        'renderAcademicHistory', 'renderAssignments', 'renderDailyPlanner', 'renderDecks', 'renderHostedGameDecks',
+        'renderAcademicHistory', 'renderFinalsCalculator', 'renderAssignments', 'renderDailyPlanner', 'renderDecks', 'renderHostedGameDecks',
         'renderProfile', 'renderDashboard', 'renderGradeScenarios', 'setCloudChartControls', 'renderGradeProgress',
         'renderStudyAnalytics', 'renderClassDetail', 'renderCalendar', 'renderSchedulePage']) {
         backgroundApp[name] = () => rendered.push(name);

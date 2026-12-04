@@ -20,6 +20,14 @@ Choose **Other / prefer not to say** for school to use custom classes without se
 Install from your browser's menu, or use **Share → Add to Home Screen** on iOS.
 Open the app online once to cache offline assets; online features still require a connection.
 
+### Finals and the app guide
+
+In **School → My grades**, the finals calculator lists classes for the displayed semester. Select a class to use its category-weighted current grade and saved percentage target, or switch either value to **Manual**. With no class selected, all inputs are manual. Missing grades or targets stay blank rather than becoming zero. Enter the final's overall course weight yourself; a category's weight may not be the exam's weight. Results assume the final is not already included, no other remaining work, a 0–100% final score and no grade rounding. They never change real grades or targets. Use **What-if grades** for assignment/category scenarios.
+
+The **StudBud guide** on Home and in **Settings → General** includes hands-on setup and a tour of every student workspace, with role-specific staff guidance when available. Use **Jump to topic**, Back or Next to explore grades and finals, planning, study and sharing, games, profiles, personalization, school history and data/privacy controls. Steps are optional; setup checkmarks still require real saved progress.
+
+Fishing haul totals, bonuses and losses use **lbs**; the separate fish count still counts catches. During a game, open **Settings → Touchscreen controls** to show or hide on-screen controls immediately. This saves the same preference used by **Appearance → On-screen game controls**; choose **Auto** there to restore device detection.
+
 ### Logo variants
 
 Use `icons/studbud.svg` for rounded-square marks, `icons/studbud-square.svg` for square marks, `icons/studbud-circle.svg` for circular marks, and `icons/studbud-squircle.svg` for the fuller rounded mark used on sign-in. Do not apply a CSS shape mask to logo images.
@@ -54,6 +62,7 @@ The setup preserves existing administrator IDs. Resolve duplicate usernames befo
 
 ## Data and privacy
 
+- New usernames, username changes and game nicknames reject email/domain-like names (including `parkwayschools.net` and common separated/flattened email domains) and runs of seven or more digits, including digit groups joined with spaces or punctuation. Short gaming numbers and years remain allowed. This is a conservative pattern filter, not proof that a name is anonymous: avoid real names and other identifying details too. Existing usernames can still sign in to change their name. Apply the updated SQL for server-side enforcement; website deployment alone only updates the client checks.
 - Private cloud snapshots and saved sync baselines are encrypted in the browser. The service is **not strictly zero-knowledge**, and the working offline browser copy is **not encrypted at rest**.
 - Optional **Remember this device for 30 days** saves non-extractable unlock keys, not your password. Session expiry or required MFA can still prompt sooner. Use only a private browser profile.
 - Personal course lists are not uploaded as readable indexes or used for people discovery. Teacher classrooms use explicit code-based Join/Leave actions, never automatic enrollment from private courses. Applying the updated SQL purges old readable indexes and inferred memberships; students must explicitly rejoin.
