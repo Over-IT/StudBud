@@ -88,7 +88,7 @@ npm run test:browser
 
 Node regressions cover data, sync, imports and game behavior. Chromium checks cover five viewport sizes, key study/sharing flows and all arcade modes. Frame-time diagnostics do not replace physical-device, accessibility, audio or balance playtests.
 
-The [Pages workflow](./.github/workflows/pages.yml) validates pull requests and gates deployment on both suites. It publishes only public application assets. Supabase changes must be deployed separately. Bump the shell cache version in [service-worker.js](./service-worker.js) when shipping changed cached assets.
+The [Pages workflow](./.github/workflows/pages.yml) validates pull requests and gates deployment on both suites. It publishes only public application assets, writes the deployed commit SHA to `version.txt`, and checks that the live site serves that revision before reporting success. Supabase changes must be deployed separately. Bump the shell cache version in [service-worker.js](./service-worker.js) when shipping changed cached assets.
 
 ## Optional advertising
 

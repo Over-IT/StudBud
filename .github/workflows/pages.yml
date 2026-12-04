@@ -55,10 +55,26 @@ jobs:
           mkdir _site
           cp *.html *.css *.js *.txt manifest.webmanifest _site/
           cp -R assets data icons join _site/
+          printf '%s\n' "$GITHUB_SHA" > _site/version.txt
       - name: Upload site
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - name: Deploy site
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+      - name: Verify live release
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for attempt in {1..12}; do
+            if revision=$(curl --fail --silent --show-error --connect-timeout 10 --max-time 20 \
+              "${PAGE_URL%/}/version.txt?release=${GITHUB_SHA}&attempt=${attempt}") && [ "$revision" = "$GITHUB_SHA" ]; then
+              echo "Live release verified: $revision"
+              exit 0
+            fi
+            echo "Live release not yet available (attempt $attempt/12)."
+            sleep 10
+          done
+          echo "::error::The live site is not serving the expected release $GITHUB_SHA."
+          exit 1
