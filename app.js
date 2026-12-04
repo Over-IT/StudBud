@@ -2997,13 +2997,13 @@
 
         calculateFinalExamScore(currentGrade, targetGrade, examWeight) {
             if (![currentGrade, targetGrade, examWeight].every(Number.isFinite)
-                || currentGrade < 0 || currentGrade > 100
-                || targetGrade < 0 || targetGrade > 100
+                || currentGrade < 0 || targetGrade < 0
                 || examWeight < 0 || examWeight > 100) return { status: 'invalid' };
             if (examWeight === 0) {
                 return { status: currentGrade >= targetGrade ? 'already-secured' : 'impossible' };
             }
-            const requiredScore = (targetGrade * 100 - currentGrade * (100 - examWeight)) / examWeight;
+            const requiredScore = (targetGrade - currentGrade * (1 - examWeight / 100)) / (examWeight / 100);
+            if (!Number.isFinite(requiredScore)) return { status: 'invalid' };
             if (requiredScore <= 0) return { status: 'already-secured', requiredScore: 0 };
             if (requiredScore > 100 + 1e-8) return { status: 'impossible', requiredScore };
             return { status: 'attainable', requiredScore: Math.min(100, requiredScore) };
@@ -3055,7 +3055,7 @@
             }
             const calculation = this.calculateFinalExamScore(...fields.map(Number));
             if (calculation.status === 'invalid') {
-                result.textContent = 'Use percentages from 0 to 100 for all three fields.';
+                result.textContent = 'Use non-negative grades and an exam weight from 0 to 100%.';
                 return;
             }
             const [current, , weight] = fields.map(Number);

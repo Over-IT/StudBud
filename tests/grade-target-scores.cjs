@@ -35,9 +35,17 @@ assert.equal(app.calculateFinalExamScore(80, 84, 0).status, 'impossible');
 assert.equal(app.calculateFinalExamScore(85, 84, 0).status, 'already-secured');
 assert.equal(app.calculateFinalExamScore(80, 84, 100).requiredScore, 84);
 assert.equal(app.calculateFinalExamScore(80, 84, 101).status, 'invalid');
-for (const value of [NaN, Infinity, -1, 101]) {
+for (const value of [NaN, Infinity, -1]) {
     assert.equal(app.calculateFinalExamScore(value, 80, 20).status, 'invalid');
 }
+close(app.calculateFinalExamScore(103, 100, 20).requiredScore, 88);
+assert.equal(app.calculateFinalExamScore(103, 80, 20).status, 'already-secured');
+assert.equal(app.calculateFinalExamScore(103, 103, 20).status, 'impossible');
+close(app.calculateFinalExamScore(110, 102, 20).requiredScore, 70);
+assert.equal(app.calculateFinalExamScore(103, 101, 0).status, 'already-secured');
+assert.equal(app.calculateFinalExamScore(103, 101, 100).status, 'impossible');
+assert.equal(app.calculateFinalExamScore(103, -1, 20).status, 'invalid');
+assert.equal(app.calculateFinalExamScore(103, 100, -1).status, 'invalid');
 node('finals-current-grade').value = '80';
 node('finals-target-grade').value = '84';
 node('finals-exam-weight').value = '20';
@@ -45,7 +53,7 @@ app.updateFinalsCalculator();
 assert.equal(node('finals-calculator-result').textContent, 'You need at least 100.00% on the final.');
 node('finals-exam-weight').value = '101';
 app.updateFinalsCalculator();
-assert.match(node('finals-calculator-result').textContent, /percentages from 0 to 100/);
+assert.match(node('finals-calculator-result').textContent, /non-negative grades.*0 to 100/);
 node('finals-exam-weight').value = '';
 app.updateFinalsCalculator();
 assert.equal(node('finals-calculator-range').textContent, '', 'incomplete input clears stale projections');

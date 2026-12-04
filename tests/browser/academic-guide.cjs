@@ -16,6 +16,7 @@ module.exports = async function runAcademicGuideChecks(page) {
                     { code: 'final-math', title: '<Math & science>', term: 'FY', credits: 1, targetPct: 90,
                         categories: [{ id: 'test', weight: 80 }, { id: 'hw', weight: 20 }] },
                     { code: 'final-empty', title: 'No grades yet', term: 'S1', credits: .5 },
+                    { code: 'final-extra', title: 'Extra credit', term: 'S1', credits: .5, targetPct: 100 },
                     { code: 'final-s2', title: 'Semester 2 class', term: 'S2', credits: .5 }
                 ],
                 assignments: [
@@ -24,7 +25,9 @@ module.exports = async function runAcademicGuideChecks(page) {
                     { id: 'final-hw', courseCode: 'final-math', categoryId: 'hw', title: 'Homework',
                         graded: true, pointsEarned: 100, maxPoints: 100, dueDate: '2026-10-01' },
                     { id: 'final-next-semester', courseCode: 'final-math', categoryId: 'test', title: 'Next semester',
-                        graded: true, pointsEarned: 0, maxPoints: 100, dueDate: '2027-03-01' }
+                        graded: true, pointsEarned: 0, maxPoints: 100, dueDate: '2027-03-01' },
+                    { id: 'extra-credit', courseCode: 'final-extra', title: 'Extra credit',
+                        graded: true, pointsEarned: 103, maxPoints: 100, dueDate: '2026-10-01' }
                 ]
             });
             app.semesterView = 'S1';
@@ -58,6 +61,18 @@ module.exports = async function runAcademicGuideChecks(page) {
         assert.match(await page.locator('#finals-calculator-result').innerText(), /87.34%/,
             'required scores round upward, not below the requested goal');
         assert.equal(await academicData(), before, 'all calculator changes are hypothetical');
+        await course.selectOption('final-extra');
+        assert.equal(await page.locator('#finals-current-grade').inputValue(), '103', 'saved extra-credit grades are not capped');
+        await page.locator('#finals-exam-weight').fill('20');
+        assert.match(await page.locator('#finals-calculator-result').innerText(), /88.00%/);
+        assert.match(await page.locator('#finals-calculator-range').innerText(), /82.40% to 102.40%/);
+        await page.locator('#finals-current-source').selectOption('manual');
+        await page.locator('#finals-current-grade').fill('110');
+        await page.locator('#finals-target-source').selectOption('manual');
+        await page.locator('#finals-target-grade').fill('102');
+        assert.match(await page.locator('#finals-calculator-result').innerText(), /70.00%/,
+            'manual current and desired grades can both exceed 100%');
+        await course.selectOption('final-math');
         await page.evaluate(() => window.NexusApp.AppState.updateCourse('final-math', { targetPct: 88 }));
         await page.locator('#finals-target-source').selectOption('auto');
         await page.waitForFunction(() => document.getElementById('finals-target-grade').value === '88');
@@ -83,6 +98,10 @@ module.exports = async function runAcademicGuideChecks(page) {
         assert.equal(await page.locator('#finals-calculator-range').innerText(), '');
         assert.equal(await page.locator('.finals-calculator').evaluate(root => root.scrollWidth > root.clientWidth + 1), false,
             'calculator controls fit on small screens');
+        for (const field of await page.locator('.finals-field').all()) {
+            assert.equal(await field.evaluate(root => root.scrollWidth > root.clientWidth + 1), false,
+                'each calculator input card fits without horizontal overflow');
+        }
 
         await page.evaluate(() => {
             const app = window.NexusApp;

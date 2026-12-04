@@ -5062,15 +5062,29 @@ progress::-webkit-progress-value { background: var(--accent-primary); border-rad
 .grade-target-guidance > p, .grade-score-item > p { margin: 0; }
 .grade-target-guidance > small, .grade-score-item > small { color: var(--text-secondary); line-height: 1.5; }
 .finals-calculator { margin-top: var(--spacing-lg); }
-.finals-calculator .view-header { margin-bottom: var(--spacing-sm); }
-.finals-calculator .settings-hint { margin: 0 0 var(--spacing-md); }
-.finals-calculator-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--spacing-md); }
-.finals-calculator-fields { margin-block: var(--spacing-md); align-items: start; }
-.finals-calculator label, .finals-calculator-fields > div { display: grid; gap: 6px; color: var(--text-secondary); font-size: .9rem; min-width: 0; }
-.finals-calculator select { width: 100%; min-width: 0; }
+.finals-calculator-header { display: flex; align-items: center; gap: 14px; }
+.finals-calculator-header h3, .finals-calculator-header p { margin: 0; }
+.finals-calculator-header p, .finals-calculator-intro { color: var(--text-secondary); line-height: 1.5; }
+.finals-calculator-header p { font-size: .9rem; }
+.finals-calculator-icon { display: grid; place-items: center; flex: 0 0 46px; height: 46px; border-radius: 14px; color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 14%, transparent); font-size: 1.15rem; }
+.finals-calculator-intro { margin: 16px 0; font-size: .9rem; }
+.finals-calculator label { display: grid; gap: 6px; color: var(--text-secondary); font-size: .9rem; min-width: 0; }
+.finals-course { max-width: 460px; }
+.finals-calculator-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin-block: 16px; }
+.finals-field { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--border-glass); border-radius: var(--border-radius-md); background: var(--bg-glass); }
+.finals-field-heading { display: flex; align-items: center; gap: 8px; color: var(--text-primary); font-size: .9rem; font-weight: 700; }
+.finals-field-heading span { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; color: var(--accent-primary); background: color-mix(in srgb, var(--accent-primary) 14%, transparent); font-size: .75rem; }
+.finals-calculator select, .finals-calculator input { width: 100%; min-width: 0; min-height: 44px; }
 .finals-calculator input[readonly] { background: var(--bg-glass-hover); }
-.finals-calculator-fields input { width: 100%; min-height: 44px; }
-.finals-calculator-result { margin: var(--spacing-md) 0 0; font-weight: 700; }
+.finals-field .settings-hint { margin: 0; line-height: 1.4; }
+.finals-result-panel { padding: 16px; border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, var(--border-glass)); border-radius: var(--border-radius-md); background: color-mix(in srgb, var(--accent-primary) 9%, var(--bg-glass)); }
+.finals-result-label { color: var(--accent-primary); font-size: .75rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.finals-calculator-result { margin: 6px 0 0; color: var(--text-primary); font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.finals-result-panel .settings-hint { margin: 8px 0 0; line-height: 1.5; }
+.finals-result-panel .settings-hint:empty { display: none; }
+.finals-assumptions { margin-top: 14px; color: var(--text-secondary); font-size: .85rem; line-height: 1.5; }
+.finals-assumptions summary { color: var(--text-primary); cursor: pointer; font-weight: 700; }
+.finals-assumptions p { margin: 8px 0 0; }
 .grade-score-item { padding: 14px 0; border-bottom: 1px solid var(--border-glass); }
 .grade-score-item > strong, .grade-score-item > small { display: block; margin-bottom: 6px; }
 .grade-score-item > button { margin-top: 10px; }

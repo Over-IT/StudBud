@@ -325,27 +325,40 @@
                     <div class="section-heading"><div><h3>Your classes</h3><p>Bar = current grade · line = goal</p></div></div>
                     <div id="class-card-grid" class="class-card-grid"></div>
                     <section class="glass-card finals-calculator" aria-labelledby="finals-calculator-title">
-                        <div class="view-header">
-                            <div><h3 id="finals-calculator-title">Finals calculator</h3><p>Find the score you need on a final to reach your course-grade goal.</p></div>
+                        <div class="finals-calculator-header">
+                            <span class="finals-calculator-icon" aria-hidden="true"><i class="fas fa-calculator"></i></span>
+                            <div><h3 id="finals-calculator-title">Finals calculator</h3><p>Know what you need before exam day.</p></div>
                         </div>
-                        <p class="settings-hint">Use a saved class from the semester shown above, or enter everything manually. These estimates never change your saved grades or goals.</p>
-                        <label for="finals-course">Class<select id="finals-course"><option value="">Manual (no class)</option></select></label>
+                        <p class="finals-calculator-intro">Choose a class from the semester above or enter your own numbers. Your grades and goals stay unchanged.</p>
+                        <label class="finals-course" for="finals-course">Class<select id="finals-course"><option value="">Manual (no class)</option></select></label>
                         <div class="finals-calculator-fields">
-                            <div>
+                            <div class="finals-field">
+                                <span class="finals-field-heading"><span>1</span> Where you are</span>
                                 <label for="finals-current-source">Current grade source<select id="finals-current-source" disabled><option value="auto">Saved class grades</option><option value="manual" selected>Manual</option></select></label>
-                                <label for="finals-current-grade">Current grade (%)<input id="finals-current-grade" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="e.g. 82" aria-describedby="finals-current-hint"></label>
+                                <label for="finals-current-grade">Current grade (%)<input id="finals-current-grade" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 103" aria-describedby="finals-current-hint"></label>
                                 <small id="finals-current-hint" class="settings-hint">Enter your grade before the final.</small>
                             </div>
-                            <div>
+                            <div class="finals-field">
+                                <span class="finals-field-heading"><span>2</span> Your goal</span>
                                 <label for="finals-target-source">Target source<select id="finals-target-source" disabled><option value="auto">Saved class target</option><option value="manual" selected>Manual</option></select></label>
-                                <label for="finals-target-grade">Desired course grade (%)<input id="finals-target-grade" type="number" min="0" max="100" step="any" inputmode="decimal" placeholder="e.g. 90" aria-describedby="finals-target-hint"></label>
+                                <label for="finals-target-grade">Desired course grade (%)<input id="finals-target-grade" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 90" aria-describedby="finals-target-hint"></label>
                                 <small id="finals-target-hint" class="settings-hint">Enter your course-grade goal.</small>
                             </div>
-                            <label for="finals-exam-weight">Final exam weight (%)<input id="finals-exam-weight" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 20"></label>
+                            <div class="finals-field">
+                                <span class="finals-field-heading"><span>3</span> The final</span>
+                                <label for="finals-exam-weight">Final exam weight (%)<input id="finals-exam-weight" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="e.g. 20"></label>
+                                <small class="settings-hint">Its share of your overall course grade, from 0 to 100%.</small>
+                            </div>
                         </div>
-                        <p class="settings-hint">Confirm the final's overall course weight with your teacher; category weights are not necessarily exam weights. Assumes the current grade excludes the final, no other remaining work, a 0–100% final score, and no grade rounding. Use What-if grades for individual assignments or category-based scenarios.</p>
-                        <p id="finals-calculator-result" class="finals-calculator-result" role="status" aria-live="polite">Enter all three percentages to calculate the score you need.</p>
-                        <p id="finals-calculator-range" class="settings-hint"></p>
+                        <div class="finals-result-panel">
+                            <span class="finals-result-label">Your estimate</span>
+                            <p id="finals-calculator-result" class="finals-calculator-result" role="status" aria-live="polite">Enter all three percentages to calculate the score you need.</p>
+                            <p id="finals-calculator-range" class="settings-hint"></p>
+                        </div>
+                        <details class="finals-assumptions">
+                            <summary>How this estimate works</summary>
+                            <p>Current and desired grades can exceed 100% for extra credit. Confirm the final's overall course weight with your teacher; category weights are not necessarily exam weights. Assumes the current grade excludes the final, no other remaining work, a 0–100% final score, and no grade rounding. Use What-if grades for individual assignments or category-based scenarios.</p>
+                        </details>
                     </section>
                     <section id="academic-year-history" class="academic-year-history" aria-label="Previous school years"></section>
                     <details id="transcript-section" class="glass-card full-width workspace-disclosure">
