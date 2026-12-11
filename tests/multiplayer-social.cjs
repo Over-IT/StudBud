@@ -90,11 +90,18 @@ async function run() {
     sandbox.AppState.get = key => key === 'flashcards' ? [{ id: 'set', title: 'Test', cards: [{ front: 'Q', back: 'A' }] }] : {};
     const form = { elements: {
         nickname: { value: 'Tester' }, deckId: { value: 'set' }, mode: { value: 'skyline' },
-        timeLimit: { value: '5' }, questionReward: { value: '21' }, allowLateJoin: { checked: false }
+        timeLimit: { value: '5' }, questionReward: { value: '21' }, allowLateJoin: { checked: false },
+        goalType: { disabled: true, value: 'time' }, pointLimit: { disabled: true, value: '20' }, chessClock: { value: '0' }
     } };
     await app.hostGame(form);
     assert.equal(created[4].allow_late_join, false, 'late joining defaults to disabled');
     assert.equal(created[4].question_reward, 21, 'hosts can choose rewards between the old five-unit steps');
+    form.elements.mode.value = 'shooter'; form.elements.goalType.disabled = false;
+    form.elements.goalType.value = 'points'; form.elements.pointLimit.disabled = false; form.elements.pointLimit.value = '12';
+    await app.hostGame(form);
+    assert.equal(created[4].goal_type, 'points');
+    assert.equal(created[4].point_limit, 12, 'shooter target reaches the room API');
+    form.elements.goalType.disabled = true; form.elements.pointLimit.disabled = true;
     form.elements.allowLateJoin.checked = true;
     await app.hostGame(form);
     assert.equal(created[4].allow_late_join, true);
@@ -351,10 +358,15 @@ async function run() {
     assert.equal(limited.spend(4), true);
     assert.equal(limited.game.res.value, 6);
     limited.countdown = 0;
-    limited.ask = callback => { callback(true); };
+    const callbacks = [];
+    limited.ask = callback => { callbacks.push(callback); return true; };
     limited.sfx = limited.toast = () => {};
     limited.recharge();
+    callbacks[0](true);
     assert.equal(limited.game.res.value, 27, 'correct staff-test answers refill by the configured amount');
+    assert.equal(callbacks.length, 2, 'a correct answer opens the next recharge question');
+    callbacks[1](null);
+    assert.equal(callbacks.length, 2, 'exiting questions stops the sequence');
     const sqlText = source('supabase-setup.sql');
     assert.match(sqlText, /'limited_test_energy', v_staff_test and coalesce/);
     assert.match(sqlText, /'limited_test_energy', coalesce\(\(v_room.state ->> 'limited_test_energy'\)/);

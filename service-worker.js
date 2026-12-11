@@ -1,4 +1,4 @@
-const CACHE_NAME = 'studbud-shell-v256';
+const CACHE_NAME = 'studbud-shell-v257';
 let offlineNavigation = false;
 const PUBLIC_DEPENDENCIES = [
     'https://cdn.jsdelivr.net/npm/chart.js',

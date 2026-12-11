@@ -1382,8 +1382,8 @@ declare
     v_room public.studbud_game_rooms%rowtype;
     v_nickname text := btrim(p_nickname);
     v_cards jsonb := p_cards;
-    v_goal_type text := 'time';
-    v_point_limit integer := 1000;
+    v_goal_type text := coalesce(p_options ->> 'goal_type', 'time');
+    v_point_limit integer := coalesce((p_options ->> 'point_limit')::integer, 1000);
     v_time_limit integer := coalesce((p_options ->> 'time_limit_seconds')::integer, 300);
     v_reward integer := coalesce((p_options ->> 'question_reward')::integer, 20);
     v_staff_test boolean := coalesce((p_options ->> 'staff_test')::boolean, false);
@@ -1410,7 +1410,12 @@ begin
     if public.studbud_name_is_blocked(v_nickname) then raise exception 'Nickname contains inappropriate language. Please choose a different name.'; end if;
     if coalesce(p_mode, '') not in ('classic', 'rush', 'quizlab', 'quizrace', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'fishing', 'hack', 'chess', 'defense') then raise exception 'Choose a valid game mode.'; end if;
     if v_goal_type not in ('points', 'time') then raise exception 'Choose a valid match goal.'; end if;
-    if p_mode = 'chess' then v_goal_type := 'points'; v_time_limit := 0; v_reward := 1; end if;
+    if v_point_limit not between 1 and 10000 then raise exception 'Choose a target between 1 and 10000.'; end if;
+    if v_goal_type = 'points' and p_mode not in ('classic', 'rush', 'quizlab', 'quizrace', 'shooter', 'chess', 'defense') then raise exception 'This game does not support a target.'; end if;
+    if p_mode = 'chess' then
+        v_goal_type := 'points'; v_reward := 1;
+        if v_time_limit not in (0, 180, 300, 600, 900) then raise exception 'Choose a valid chess clock.'; end if;
+    end if;
     if p_mode = 'defense' then v_goal_type := 'points'; v_time_limit := 0; end if;
     if p_mode not in ('chess', 'defense') and v_time_limit not between 60 and 3600 then
         raise exception 'Choose a time limit between 1 minute and 1 hour.';
@@ -1485,7 +1490,7 @@ set search_path = public, pg_temp
 as $$
     select public.studbud_create_game_room(
         p_code, p_nickname, p_deck_title, p_cards, p_mode,
-        '{"goal_type":"points","point_limit":1000,"time_limit_seconds":300}'::jsonb
+        jsonb_build_object('goal_type', 'time', 'point_limit', 1000, 'time_limit_seconds', case when p_mode in ('chess', 'defense') then 0 else 300 end)
     );
 $$;
 
@@ -2453,6 +2458,24 @@ begin
         or exists (select 1 from jsonb_array_elements_text(p_state -> 'credits') as c(value) where value is null or value not in ('0', '1'))
         or exists (select 1 from jsonb_array_elements_text(p_state -> 'ack') as a(value) where value is null or value !~ '^[0-9]{1,9}$') then
         raise exception 'Invalid chess move credits.';
+    end if;
+    if v_room.time_limit_seconds > 0 then
+        if jsonb_typeof(p_state -> 'clock') is distinct from 'object'
+            or coalesce(p_state -> 'clock' ->> 'turn', '') not in ('0', '1')
+            or coalesce(p_state -> 'clock' ->> 'at', '') !~ '^[0-9]{1,15}$'
+            or jsonb_typeof(p_state -> 'clock' -> 'remaining') is distinct from 'array' then
+            raise exception 'Invalid chess clock.';
+        end if;
+        if jsonb_array_length(p_state -> 'clock' -> 'remaining') <> 2
+            or exists (select 1 from jsonb_array_elements_text(p_state -> 'clock' -> 'remaining') as c(value)
+                where case when value ~ '^[0-9]{1,7}$' then value::integer > v_room.time_limit_seconds * 1000 else true end) then
+            raise exception 'Invalid chess clock.';
+        end if;
+    elsif p_state ? 'clock' then
+        raise exception 'This match has no chess clock.';
+    end if;
+    if p_state ? 'endReason' and (p_state ->> 'endReason' <> 'time' or v_room.time_limit_seconds = 0 or p_state ->> 'winner' not in ('0', '1')) then
+        raise exception 'Invalid chess ending.';
     end if;
     if p_state ? 'battle' and p_state -> 'battle' <> 'null'::jsonb then
         if jsonb_typeof(p_state -> 'battle') is distinct from 'object'
@@ -5838,7 +5861,7 @@ begin
     if v_uid is null or public.studbud_is_guest() then raise exception 'Sign in to view challenges.'; end if;
     return coalesce((select jsonb_agg(jsonb_build_object(
         'id', c.id, 'sender_id', c.sender_id, 'username', coalesce(nullif(u.raw_user_meta_data ->> 'username', ''), 'Student'),
-        'mode', r.mode, 'deck_title', r.deck_title, 'time_limit_seconds', r.time_limit_seconds, 'expires_at', c.expires_at
+        'mode', r.mode, 'deck_title', r.deck_title, 'goal_type', r.goal_type, 'point_limit', r.point_limit, 'time_limit_seconds', r.time_limit_seconds, 'expires_at', c.expires_at
     ) order by c.created_at desc)
         from public.studbud_bud_challenges c
         join public.studbud_game_rooms r on r.id = c.room_id

@@ -149,11 +149,13 @@
             else if (id === 's10') this.trade(this.sel, -10, t);
             else if (id === 'sall') this.trade(this.sel, -1e9, t);
             else if (id === 'research' && this.researchCd <= 0) {
-                s.ask(correct => {
+                const askResearch = () => s.ask(correct => {
                     this.researchCd = 1;
                     if (correct) { const gain = s.reward * 8 + this.intern * 40; this.cash += gain; this.pop(`Research +${money(gain)}`, '#38bdf8'); s.toast(`Great research! +${money(gain)}`, '#38bdf8'); }
                     else if (correct === false) s.toast('Bad intel — no payout.', '#f87171');
+                    if (correct && !s.over) askResearch();
                 }, `Correct answer: +${money(s.reward * 8 + this.intern * 40)} cash`, true);
+                askResearch();
             } else if (id === 'rig') {
                 const cost = this.rigCost();
                 if (this.cash >= cost) { this.cash -= cost; this.rigs++; s.toast('Mining rig online! +$7/sec', '#fb923c'); } else s.toast('Not enough cash', '#f87171');
@@ -976,6 +978,7 @@
                     if (this.request('answer', { count })) this.answerCount = count;
                 }
                 else if (correct === false) this.s.toast('Wrong answer - no cash earned', '#f87171');
+                if (correct && !this.s.over) this.recharge();
             }, `Correct answer: +$${this.answerCash()} to your wallet`, true);
         }
         simulate(dt) {
@@ -1686,7 +1689,7 @@
             this.teamRace = s.mode === 'survival';
             this.title = this.teamRace ? 'Brainstorm Battle' : this.treasure ? 'Vault Raiders' : this.signalLab ? 'Signal Surge' : this.questionRace ? 'Brainwave Speedway' : 'Brain Blitz';
             if (this.signalLab) this.scoreUnit = 'data';
-            if (this.questionRace) this.scoreUnit = 'm';
+            if (this.questionRace) this.scoreUnit = 'correct';
             this.signalLevel = 1;
             this.teams = {};
             this.teamAuthorityReady = !s.isHost || s.practice || s.preview;
@@ -1725,13 +1728,16 @@
                     request.retry = s.t + 1;
                 }
             }
-            if (s.question || this.rewardOpen || !s.cardsReady || s.t < this.nextQuestion) return;
+            if (s.question || this.questionsExited || this.rewardOpen || !s.cardsReady || s.t < this.nextQuestion) return;
             this.nextQuestion = s.t + .5;
             s.ask(correct => {
-                if (!correct) { this.streak = 0; this.message = correct === false ? 'Try the next question!' : 'Question skipped.'; }
+                if (!correct) { this.streak = 0; this.message = correct === false && this.questionRace ? 'Wrong answer: back to the start!' : correct === false ? 'Try the next question!' : 'Question skipped.'; }
                 else if ((this.treasure || this.signalLab) && !s.over) this.offerReward();
                 this.nextQuestion = s.t + .6;
-            }, this.message, true, { onAnswer: correct => { if (correct) this.reward(); } });
+            }, this.message, true, { onAnswer: correct => {
+                if (correct) this.reward();
+                else if (this.questionRace) { s.addScore(-s.score); this.message = 'Wrong answer: back to the start!'; }
+            } });
         }
 
         reward() {
@@ -1739,8 +1745,8 @@
             this.streak++;
             if (this.signalLab) { this.message = 'Choose a lab action!'; return; }
             const base = !this.treasure && !this.teamRace && this.streak % 5 === 0 ? s.reward * 2 : s.reward;
-            const reward = this.addPoints(this.questionRace ? Math.min(base, Math.max(0, 1000 - s.score)) : base);
-            this.message = `+${reward} ${this.questionRace ? 'm' : 'points'}!${!this.treasure && !this.teamRace ? ` ${this.streak} correct in a row.` : ''}`;
+            const reward = this.addPoints(this.questionRace ? 1 : base);
+            this.message = `+${reward} ${this.questionRace ? 'correct answer' : 'points'}!${!this.treasure && !this.teamRace ? ` ${this.streak} correct in a row.` : ''}`;
         }
 
         addPoints(amount) {
@@ -1884,14 +1890,16 @@
         questionStatus(rows) {
             if (this.teamRace) return this.teamStatus(rows);
             if (this.signalLab) return `Signal level ${this.signalLevel}/5 · upgrade, decode or overload`;
-            if (this.questionRace) return `${Math.min(1000, Math.round(this.s.score))}/1000 m · ${this.streak} answer streak · every fifth answer boosts speed`;
+            if (this.questionRace) return this.s.room.goal_type === 'points'
+                ? `${Math.round(this.s.score)}/${this.s.room.point_limit} correct · Wrong answers reset progress`
+                : `${Math.round(this.s.score)} consecutive correct · Wrong answers reset progress`;
             if (!this.treasure) return `Streak: ${this.streak} · every fifth correct answer earns double`;
             return 'Correct answers unlock a treasure chest.';
         }
         updateTeamFinish() {
             if (this.teamRace && this.s.isHost && this.s.t >= 2) this.teamAuthorityReady = true;
             if (this.teamRace && this.teamTotals().some(correct => correct >= 20)) this.finished = true;
-            if (this.questionRace && this.s.standings().some(row => row.s >= 1000)) this.finished = true;
+            if (this.questionRace && this.s.room.goal_type === 'points' && this.s.standings().some(row => row.s >= Number(this.s.room.point_limit))) this.finished = true;
         }
         updateSpectator() { this.updateTeamFinish(); }
         standingValues(id) {

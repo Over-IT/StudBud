@@ -867,7 +867,7 @@
                                         <button type="button" class="multiplayer-mode" data-mode="quizrace"><canvas class="mode-preview-canvas" data-preview-mode="quizrace" aria-hidden="true"></canvas><strong>Brainwave Speedway</strong><small>Race to the finish by answering questions</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="rush"><canvas class="mode-preview-canvas" data-preview-mode="rush" aria-hidden="true"></canvas><strong>Vault Raiders</strong><small>Choose surprise chests and raid rivals</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="quizlab"><canvas class="mode-preview-canvas" data-preview-mode="quizlab" aria-hidden="true"></canvas><strong>Signal Surge</strong><small>Upgrade, decode or risk an overload</small></button>
-                                        <button type="button" class="multiplayer-mode" data-mode="chess"><canvas class="mode-preview-canvas" data-preview-mode="chess" aria-hidden="true"></canvas><strong>Question Chess</strong><small>Move freely; captures start question battles</small></button>
+                                        <button type="button" class="multiplayer-mode" data-mode="chess"><canvas class="mode-preview-canvas" data-preview-mode="chess" aria-hidden="true"></canvas><strong>Question Chess</strong><small>Captures start question battles · optional clock</small></button>
                                         <button type="button" class="multiplayer-mode selected" data-mode="skyline"><canvas class="mode-preview-canvas" data-preview-mode="skyline" aria-hidden="true"></canvas><strong>Escape to Space</strong><small>Parkour from the city up to space</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="river"><canvas class="mode-preview-canvas" data-preview-mode="river" aria-hidden="true"></canvas><strong>River Fishing</strong><small>Steer a boat and catch fish</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="market"><canvas class="mode-preview-canvas" data-preview-mode="market" aria-hidden="true"></canvas><strong>Package Delivery</strong><small>Deliver packages, dodge cars</small></button>
@@ -883,8 +883,11 @@
                                         <label>Flashcard set<select id="host-game-deck" name="deckId" required data-set-picker></select></label>
                                         <input id="host-game-mode" name="mode" type="hidden" value="skyline">
                                         <label class="settings-check"><input id="host-game-late-join" name="allowLateJoin" type="checkbox"> Allow late joining</label>
-                                        <p id="chess-setup-note" class="settings-hint hidden">1v1 · no timer · captures start question battles.</p>
+                                        <p id="chess-setup-note" class="settings-hint hidden">1v1 · clocks pause during capture battles.</p>
                                         <div class="multiplayer-goals">
+                                            <label id="host-game-goal-label" class="hidden">Win condition<select id="host-game-goal" name="goalType"><option value="time">Time limit</option><option value="points">First to target</option></select></label>
+                                            <label id="host-game-points-label" class="hidden"><span>Target</span><input id="host-game-points" name="pointLimit" type="number" min="1" max="10000" value="20" required></label>
+                                            <label id="host-chess-clock-label" class="hidden">Chess clock<select id="host-chess-clock" name="chessClock"><option value="0">No clock</option><option value="180">3 minutes per player</option><option value="300">5 minutes per player</option><option value="600">10 minutes per player</option><option value="900">15 minutes per player</option></select></label>
                                             <label class="time-slider">Time limit: <strong id="host-game-time-value">5 min</strong><input id="host-game-time" name="timeLimit" type="range" min="1" max="60" step="1" value="5"></label>
                                                                                     </div>
                                         <div class="question-reward-control">
@@ -907,6 +910,9 @@
                                             </select>
                                         </label>
                                         <div class="multiplayer-goals">
+                                            <label id="solo-game-goal-label" class="hidden">Win condition<select id="solo-game-goal" name="goalType"><option value="time">Time limit</option><option value="points">First to target</option></select></label>
+                                            <label id="solo-game-points-label" class="hidden"><span>Target</span><input id="solo-game-points" name="pointLimit" type="number" min="1" max="10000" value="20" required></label>
+                                            <label id="solo-chess-clock-label" class="hidden">Chess clock<select id="solo-chess-clock" name="chessClock"><option value="0">No clock</option><option value="180">3 minutes per player</option><option value="300">5 minutes per player</option><option value="600">10 minutes per player</option><option value="900">15 minutes per player</option></select></label>
                                             <label class="time-slider">Time limit: <strong id="solo-game-time-value">10 min</strong><input id="solo-game-time" name="timeLimit" type="range" min="1" max="60" step="1" value="10"></label>
                                             <label class="settings-check"><input id="solo-game-unlimited" name="unlimited" type="checkbox"> No time limit</label>
                                         </div>

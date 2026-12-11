@@ -663,8 +663,11 @@ assert.equal(client.answer, undefined, 'full queues block new questions instead 
 client.game.onState({ td: authority.snapshot() }, { id: 'host' });
 for (const event of client.game.pending) authority.onEvent(event, { id: 'guest' });
 client.game.onState({ td: authority.snapshot() }, { id: 'host' });
-client.game.recharge(); client.answer(true);
+client.game.recharge(); const firstDefenseAnswer = client.answer; firstDefenseAnswer(true);
 assert.equal(client.game.pending[0].count, 1, 'the next accepted answer still uses the consecutive credit counter');
+assert.notEqual(client.answer, firstDefenseAnswer, 'correct defense answers open another question');
+const nextDefenseAnswer = client.answer; nextDefenseAnswer(null);
+assert.equal(client.answer, nextDefenseAnswer, 'exiting stops the defense question sequence');
 client.game.draw(ctx, 390, 844);
 assert.ok(client.game.ui.rects.length >= 8, 'touch play exposes build, send, upgrade and answer controls');
 console.log('1v1/teams, player wallets, paid placement/upgrades/sends, path entry, kills, defeat, host authority, retries, acknowledgements and team-wide results passed.');

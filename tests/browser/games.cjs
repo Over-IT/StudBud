@@ -66,16 +66,19 @@ async function runGameLayoutChecks(page) {
             await dialog.waitFor({ state: 'visible' });
             await dialog.locator('[name="mode"]').selectOption('chess');
             assert.equal(await dialog.locator('[name="timeLimit"]').isVisible(), false);
+            assert.equal(await dialog.locator('[name="chessClock"]').isVisible(), true);
             assert.equal(await dialog.locator('[name="questionReward"]').isVisible(), false);
             await dialog.locator('[name="mode"]').selectOption('quizrace');
-            await dialog.locator('[name="timeLimit"]').fill('7');
-            await dialog.locator('[name="questionReward"]').fill('25');
+            await dialog.locator('[name="goalType"]').selectOption('points');
+            await dialog.locator('[name="pointLimit"]').fill('7');
+            assert.equal(await dialog.locator('[name="timeLimit"]').isVisible(), false);
+            assert.equal(await dialog.locator('[name="questionReward"]').isVisible(), false);
             await dialog.locator('[type="submit"]').click();
             await page.waitForFunction(() => window.__challengeTest.room);
             const sent = await page.evaluate(() => ({ args: window.__challengeTest.args, route: window.__challengeTest.route }));
             assert.equal(sent.args[3], 'quizrace');
-            assert.equal(sent.args[4].time_limit_seconds, 420);
-            assert.equal(sent.args[4].question_reward, 25);
+            assert.equal(sent.args[4].goal_type, 'points');
+            assert.equal(sent.args[4].point_limit, 7);
             assert.equal(sent.args[4].allow_late_join, false);
             assert.equal(sent.args[5], 'browser-bud');
             assert.equal(sent.route, 'multiplayer');
@@ -143,6 +146,14 @@ async function runGameLayoutChecks(page) {
         }
     }
     if (width === 1366 || width === 320) {
+        await page.locator('.multiplayer-mode[data-mode="shooter"]').click();
+        await page.locator('#host-game-goal').selectOption('points');
+        assert.equal(await page.locator('#host-game-points').isVisible(), true);
+        assert.match(await page.locator('#host-game-points-label').innerText(), /Kills to win/);
+        assert.equal(await page.locator('#host-game-time').isVisible(), false);
+        await page.locator('.multiplayer-mode[data-mode="chess"]').click();
+        assert.equal(await page.locator('#host-chess-clock').isVisible(), true);
+        assert.equal(await page.locator('#host-game-goal').isVisible(), false);
         for (const mode of ['rush', 'quizlab']) {
             await startPractice(page, mode, 0);
             const quiz = page.locator('.mpg-question');
@@ -170,6 +181,13 @@ async function runGameLayoutChecks(page) {
         });
         await race.locator(`[data-q="${raceAnswer}"]`).click();
         await page.waitForFunction(() => window.NexusApp.practiceSession.score > 0);
+        await page.waitForFunction(() => window.NexusApp.practiceSession.question && !window.NexusApp.practiceSession.question.locked);
+        await race.locator('.mpg-q-exit').click();
+        await race.waitFor({ state: 'hidden' });
+        await page.waitForTimeout(800);
+        assert.equal(await race.isVisible(), false, 'exiting questions does not immediately reopen them');
+        await page.locator('.mpg-q-resume').click();
+        await race.waitFor({ state: 'visible' });
         await race.locator('.mpg-q-leave').click();
         await page.locator('.mpg-exit').click();
         await startPractice(page, 'shooter', 0);

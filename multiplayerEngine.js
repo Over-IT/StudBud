@@ -17,7 +17,7 @@
         classic: 'Answer questions to earn points',
         rush: 'Answer questions to collect treasure',
         quizlab: 'Collect the most data',
-        quizrace: 'Race to 1,000 m',
+        quizrace: 'Build a streak to race ahead',
         survival: 'Race together to 20 correct answers'
     };
     const sfx = (name, gap, volume) => { if (window.StudBudArcade?.previewDepth > 0) return; try { window.StudBudSfx?.play(name, 'game', gap, volume); } catch (error) { /* audio is optional */ } };
@@ -649,7 +649,7 @@
                 ? Number(options.timeLimitSeconds) > 0 ? this.startedAt + Number(options.timeLimitSeconds) * 1000 : Infinity
                 : this.room.goal_type === 'time'
                     ? this.startedAt + Number(this.room.time_limit_seconds) * 1000
-                    : this.startedAt + 12 * 60000;
+                    : Infinity;
             this.updateRoster(this.room);
             this.local = this.roster.get(this.user.id) || { id: this.user.id, nickname: 'Player', color: PALETTE[0] };
 
@@ -715,7 +715,7 @@
                 this.matchStartAt = Date.parse(room.started_at);
                 this.startedAt = this.matchStartAt;
                 this.deadline = ['chess', 'defense'].includes(this.mode) ? Infinity
-                    : this.startedAt + (room.goal_type === 'time' ? Number(room.time_limit_seconds) * 1000 : 12 * 60000);
+                    : room.goal_type === 'time' ? this.startedAt + Number(room.time_limit_seconds) * 1000 : Infinity;
             }
             if (Array.isArray(room.state?.ready_players)) this.readyPlayers = new Set(room.state.ready_players);
             if (!this.practice && room.goal_type === 'time' && !['chess', 'defense'].includes(this.mode)) {
@@ -909,7 +909,9 @@
 
         checkEnd() {
             if (this.practice) {
-                if (!this.testing && !this.over && (this.game.finished || Date.now() >= this.deadline)) this.finish(this.standings());
+                const targetReached = !['chess', 'defense'].includes(this.mode) && this.room.goal_type === 'points'
+                    && this.standings().some(row => this.metric(row) >= Number(this.room.point_limit));
+                if (!this.testing && !this.over && (this.game.finished || targetReached || Date.now() >= this.deadline)) this.finish(this.standings());
                 return;
             }
             if (this.over || this.ending || this.extending || !this.isHost || this.countdown > 0) return;
@@ -1086,11 +1088,13 @@
             if (this.game.recharge) return this.game.recharge();
             const res = this.game.res;
             if (!res || this.paused || this.question || this.over || this.countdown > 0) return;
-            this.ask(correct => {
-                if (this.testing && !this.limitedTestEnergy) return;
-                if (correct) this.refill();
+            const note = this.testing && !this.limitedTestEnergy ? 'Admin test question · resources are unlimited' : `Correct answer: +${this.rewardAmount()} ${res.label}`;
+            const answer = correct => {
+                if (correct && !(this.testing && !this.limitedTestEnergy)) this.refill();
                 else if (correct === false) this.toast(`Wrong answer — no ${res.label.toLowerCase()}`, '#f87171');
-            }, this.testing && !this.limitedTestEnergy ? 'Admin test question · resources are unlimited' : `Correct answer: +${this.rewardAmount()} ${res.label}`, true);
+                if (correct && !this.over) this.ask(answer, note, true);
+            };
+            this.ask(answer, note, true);
         }
 
         // Automatic triggers (mystery boxes, chests, pads) are blocked briefly after any question closes.
@@ -1129,6 +1133,7 @@
             const res = this.game.res;
             box.querySelector('small').textContent = note || (res ? `Correct answer: +${this.rewardAmount()} ${res.label}` : 'Question');
             const duel = this.question?.duel, banner = box.querySelector('.mpg-q-duel');
+            box.querySelector('.mpg-q-skip').textContent = duel || this.game.questionGame ? 'Skip' : 'Exit questions';
             box.classList.toggle('is-duel', Boolean(duel));
             banner.classList.toggle('hidden', !duel);
             if (duel) banner.querySelector('strong').textContent = `DUEL vs ${duel}`;
@@ -1350,7 +1355,17 @@
                 else if (target.dataset.quizTarget !== undefined) this.game.chooseTarget(target.dataset.quizTarget);
                 else if (target.dataset.q !== undefined && !target.classList.contains('mpg-qbtn')) this.answerQuestion(Number(target.dataset.q));
                 else if (target.classList.contains('mpg-q-skip')) this.skipQuestion();
-                else if (target.classList.contains('mpg-q-leave')) this.overlay.querySelector('.mpg-leave').click();
+                else if (target.classList.contains('mpg-q-exit')) {
+                    if (this.question?.locked) return;
+                    this.game.questionsExited = true;
+                    if (this.game.rewardOpen) this.game.closeReward();
+                    else this.skipQuestion();
+                    this.overlay.querySelector('.mpg-q-resume').classList.remove('hidden');
+                    this.overlay.querySelector('.mpg-q-resume').focus();
+                } else if (target.classList.contains('mpg-q-resume')) {
+                    this.game.questionsExited = false;
+                    target.classList.add('hidden');
+                } else if (target.classList.contains('mpg-q-leave')) this.overlay.querySelector('.mpg-leave').click();
                 else if (target.classList.contains('mpg-q-end')) this.hostEnd();
                 else if (target.dataset.kickPlayer) {
                     const id = target.dataset.kickPlayer;
@@ -1516,6 +1531,7 @@
                     <div class="mpg-btns"></div>
                 </div>
                 <div class="mpg-toasts"></div>
+                <button type="button" class="mpg-q-resume hidden">Resume questions</button>
                 <div class="mpg-countdown"></div>
                 <div class="mpg-question hidden" role="dialog" aria-modal="true" aria-label="Question">
                     <div class="mpg-q-card">
@@ -1529,7 +1545,8 @@
                         <div class="mpg-q-options"></div>
                         <p class="mpg-q-result" role="status"></p>
                         <section class="mpg-reward-panel hidden" aria-live="polite"></section>
-                        <button type="button" class="mpg-q-skip">Skip</button>
+                        <button type="button" class="mpg-q-skip">Exit questions</button>
+                        ${['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(this.mode) ? '<button type="button" class="mpg-q-exit">Exit questions</button>' : ''}
                         ${this.isHost && !this.practice && this.onKickPlayer && ['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(this.mode) ? '<details class="mpg-question-manage"><summary>Manage players</summary><div class="mpg-host-players"></div></details>' : ''}
                         ${this.isHost && !this.practice && ['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(this.mode) ? '<button type="button" class="mpg-q-end">End match for everyone</button>' : ''}
                         <button type="button" class="mpg-q-leave">${this.testing ? 'Close test' : this.practice ? 'End game' : 'Leave room'}</button>
@@ -1970,7 +1987,8 @@
                     const shown = standings.slice(0, 4);
                     const me = standings.find(row => row.id === this.user.id);
                     if (me && !shown.includes(me)) shown.push(me);
-                    const markup = shown.map(row => `<div><span>${esc(row.n)}</span><i><b style="width:${clamp(row.s / 10, 0, 100)}%"></b></i><strong>${Math.min(1000, Math.max(0, row.s))} m</strong></div>`).join('');
+                    const target = this.room.goal_type === 'points' ? Number(this.room.point_limit) : Math.max(1, ...standings.map(row => row.s));
+                    const markup = shown.map(row => `<div><span>${esc(row.n)}</span><i><b style="width:${clamp(row.s / target * 100, 0, 100)}%"></b></i><strong>${Math.max(0, row.s)}${this.room.goal_type === 'points' ? `/${target}` : ''}</strong></div>`).join('');
                     if (track.raceMarkup !== markup) { track.innerHTML = markup; track.raceMarkup = markup; }
                 }
             }

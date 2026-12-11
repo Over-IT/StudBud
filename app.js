@@ -1590,7 +1590,7 @@
                 if (event.target.matches('#join-game-code')) {
                     event.target.value = event.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, '').slice(0, 6);
                 }
-                if (['host-game-time', 'solo-game-time', 'solo-game-unlimited'].includes(event.target.id)) this.updateMultiplayerGoalInputs();
+                if (['host-game-time', 'solo-game-time', 'solo-game-unlimited', 'host-game-goal', 'solo-game-goal'].includes(event.target.id)) this.updateMultiplayerGoalInputs();
                 if (event.target.matches('input[type="range"][id^="vol-"]')) this.setMixerLevel(event.target, false);
                 if (event.target.id === 'sfx-volume') {
                     const volume = Number(event.target.value) / 100;
@@ -6824,13 +6824,30 @@
         }
 
         updateMultiplayerGoalInputs() {
+            const mode = this.selectedMultiplayerMode || document.getElementById('host-game-mode')?.value || 'skyline';
+            const configurable = ['classic', 'rush', 'quizlab', 'quizrace', 'shooter'].includes(mode);
+            for (const prefix of ['host', 'solo']) {
+                const goal = document.getElementById(`${prefix}-game-goal`);
+                const points = document.getElementById(`${prefix}-game-points`);
+                const time = document.getElementById(`${prefix}-game-time`);
+                const clock = document.getElementById(`${prefix}-chess-clock`);
+                const isPoints = configurable && goal?.value === 'points';
+                document.getElementById(`${prefix}-game-goal-label`)?.classList.toggle('hidden', !configurable);
+                document.getElementById(`${prefix}-game-points-label`)?.classList.toggle('hidden', !isPoints);
+                document.getElementById(`${prefix}-chess-clock-label`)?.classList.toggle('hidden', mode !== 'chess');
+                if (goal) goal.disabled = !configurable;
+                if (points) { points.disabled = !isPoints; const label = points.closest('label')?.querySelector('span'); if (label) label.textContent = mode === 'shooter' ? 'Kills to win' : mode === 'quizrace' ? 'Correct answers to finish' : 'Points to win'; }
+                if (clock) clock.disabled = mode !== 'chess';
+                if (time) time.closest('.time-slider')?.classList.toggle('hidden', isPoints || mode === 'chess');
+                if (prefix === 'solo') document.getElementById('solo-game-unlimited')?.closest('label')?.classList.toggle('hidden', isPoints || mode === 'chess');
+            }
             const minutes = Number(document.getElementById('host-game-time')?.value || 5);
             const label = document.getElementById('host-game-time-value');
             if (label) label.textContent = minutes >= 60 ? '1 hour' : `${minutes} min`;
             const soloTime = document.getElementById('solo-game-time');
             const soloLabel = document.getElementById('solo-game-time-value');
             const unlimited = document.getElementById('solo-game-unlimited')?.checked;
-            if (soloTime) soloTime.disabled = Boolean(unlimited) || Boolean(soloTime.closest('.multiplayer-goals')?.classList.contains('hidden'));
+            if (soloTime) soloTime.disabled = Boolean(unlimited) || Boolean(soloTime.closest('.time-slider')?.classList.contains('hidden')) || Boolean(soloTime.closest('.multiplayer-goals')?.classList.contains('hidden'));
             if (soloTime && soloLabel) {
                 const soloMinutes = Number(soloTime.value || 10);
                 soloLabel.textContent = unlimited ? 'No limit' : soloMinutes >= 60 ? '1 hour' : `${soloMinutes} min`;
@@ -6838,7 +6855,7 @@
         }
 
         questionRewardInfo(mode) {
-            const resource = ({ classic: 'Points', rush: 'Base points', quizlab: 'Base data', quizrace: 'Distance (m)', survival: 'Points', miner: 'Fuel', frenzy: 'Bait', fishing: 'Bait', shooter: 'Ammo', crypto: 'Research cash', hack: 'Crypto', defense: 'Your cash' })[mode] || 'Energy';
+            const resource = ({ classic: 'Points', rush: 'Base points', quizlab: 'Base data', survival: 'Points', miner: 'Fuel', frenzy: 'Bait', fishing: 'Bait', shooter: 'Ammo', crypto: 'Research cash', hack: 'Crypto', defense: 'Your cash' })[mode] || 'Energy';
             const multiplier = mode === 'crypto' ? 8 : ['hack', 'defense'].includes(mode) ? 3 : window.StudBudArcade?.resourceRewardMultiplier?.(mode) ?? 1;
             return { resource, multiplier };
         }
@@ -6865,7 +6882,7 @@
                 classic: [20, 40, 'Points for each correct answer; every fifth consecutive correct answer earns double.'],
                 rush: [20, 40, 'Correct answers earn base points and a choice of treasure chest.'],
                 quizlab: [20, 40, 'Decoding earns base data multiplied by your signal level.'],
-                quizrace: [20, 40, 'Distance for each correct answer; every fifth consecutive correct answer earns double.']
+                quizrace: [20, 40, 'Each correct answer advances one space.']
             };
             const [min, max, explanation] = recommendations[mode] || recommendations.skyline;
             return { min, max, suggested: Math.round((min + max) / 10) * 5, explanation };
@@ -6915,7 +6932,7 @@
                 document.getElementById('solo-game-reward')?.closest('.question-reward-control')
             ];
             for (const control of controls.filter(Boolean)) {
-                const hidden = chess || (mode === 'defense' && (control === controls[0] || control === controls[2]));
+                const hidden = (['chess', 'quizrace'].includes(mode) && (control === controls[1] || control === controls[3])) || (mode === 'defense' && (control === controls[0] || control === controls[2]));
                 control.classList.toggle('hidden', hidden);
                 control.querySelectorAll('input, select, button').forEach(input => { input.disabled = hidden; });
             }
@@ -6932,7 +6949,7 @@
                 classic: ['Brain Blitz', 'Build a streak for bonus points and climb the leaderboard.'],
                 rush: ['Vault Raiders', 'Choose surprise chests and raid rivals after correct answers.'],
                 quizlab: ['Signal Surge', 'Upgrade your signal, decode it or risk an overload for more data.'],
-                quizrace: ['Brainwave Speedway', 'Race to 1,000 m by answering questions and building streaks.'],
+                quizrace: ['Brainwave Speedway', 'Race by answering questions; wrong answers send you back to the start.'],
                 survival: ['Brainstorm Battle', 'Random teams race to 20 correct answers together.'],
                 defense: ['Team Tower Defense', 'Answer for cash, build towers, send enemies at rivals.'],
                 skyline: ['Escape to Space', 'Parkour from the rooftops up to space.'],
@@ -6942,7 +6959,7 @@
                 duel: ['King of the Hill', 'Hold the zone and knock rivals off.'],
                 crypto: ['Crypto Trading', 'Trade six assets and answer questions for cash.'],
                 shooter: ['Arena Shooter', 'Dash, upgrade your blaster and outfight rivals.'],
-                chess: ['Question Chess', '1v1 chess · move freely and race to answer when a piece is captured.']
+                chess: ['Question Chess', '1v1 chess · optional clocks and question battles on captures.']
             };
             const [title, description] = labels[mode] || labels.skyline;
             document.getElementById('multiplayer-preview-title').textContent = title;
@@ -9394,9 +9411,9 @@
                 throw new Error('Hosted game terms and definitions must be 1000 characters or fewer.');
             }
             const options = {
-                goal_type: form.elements.mode.value === 'chess' ? 'points' : 'time',
-                point_limit: 1000,
-                time_limit_seconds: ['chess', 'defense'].includes(form.elements.mode.value) ? 0 : Math.min(60, Math.max(1, Number(form.elements.timeLimit.value) || 5)) * 60,
+                goal_type: ['chess', 'defense'].includes(form.elements.mode.value) ? 'points' : form.elements.goalType.disabled ? 'time' : form.elements.goalType.value,
+                point_limit: form.elements.pointLimit.disabled ? 1000 : Number(form.elements.pointLimit.value),
+                time_limit_seconds: form.elements.mode.value === 'chess' ? Number(form.elements.chessClock.value) : form.elements.mode.value === 'defense' ? 0 : Math.min(60, Math.max(1, Number(form.elements.timeLimit.value) || 5)) * 60,
                 question_reward: form.elements.mode.value === 'chess' ? 1 : this.questionRewardValue(form.elements.questionReward.value),
                 allow_late_join: !['chess', 'survival'].includes(form.elements.mode.value) && Boolean(form.elements.allowLateJoin?.checked)
             };
@@ -9413,6 +9430,10 @@
                 }
             }
             this.openHostedGame(room);
+            if (room.goal_type !== options.goal_type || (options.goal_type === 'points' && Number(room.point_limit) !== options.point_limit)
+                || (form.elements.mode.value === 'chess' && Number(room.time_limit_seconds) !== options.time_limit_seconds)) {
+                window.StudBudDialogs.notify('The server did not save the selected win condition or chess clock. Apply the updated supabase-setup.sql before using these settings.');
+            }
             if (options.allow_late_join && !room.state?.allow_late_join) {
                 window.StudBudDialogs.notify('This server did not save Allow late joining. Late joining is still off. The site administrator must apply the updated supabase-setup.sql before this option can work.');
             }
@@ -9429,7 +9450,7 @@
             for (let attempt = 0; attempt < 3; attempt++) {
                 try {
                     room = await window.StudBudCommunityGames.createRoom(this.createRoomCode(), this.gameNickname(), deck, mode,
-                        { staff_test: true, limited_test_energy: limitedTestEnergy, seed, time_limit_seconds: 3600, question_reward: mode === 'chess' ? 1 : questionReward });
+                        { staff_test: true, limited_test_energy: limitedTestEnergy, seed, time_limit_seconds: mode === 'chess' ? 0 : 3600, question_reward: mode === 'chess' ? 1 : questionReward });
                     break;
                 } catch (error) {
                     if (attempt === 2 || (error.code !== '23505' && !/duplicate key|unique constraint/i.test(error.message))) throw error;
@@ -9658,13 +9679,13 @@
             const remainingSeconds = room.goal_type === 'time' && room.started_at
                 ? Math.max(0, Math.ceil((new Date(room.started_at).getTime() + Number(room.time_limit_seconds) * 1000 - Date.now()) / 1000))
                 : null;
-            const goalLabel = room.mode === 'survival' ? 'Random teams · first to 20 correct answers or highest total at time limit' : room.mode === 'quizrace' ? 'First to 1,000 m or furthest at time limit' : room.mode === 'defense' ? 'Red vs blue · first base to 0 HP loses · no time limit' : room.mode === 'chess' ? 'Checkmate · capture question battles · no time limit' : room.goal_type === 'time'
+            const goalLabel = room.mode === 'survival' ? 'Random teams · first to 20 correct answers or highest total at time limit' : room.mode === 'quizrace' ? room.goal_type === 'points' ? `First to ${room.point_limit} consecutive correct answers` : `${Math.round(Number(room.time_limit_seconds) / 60)} minute race · most consecutive correct answers wins` : room.mode === 'defense' ? 'Red vs blue · first base to 0 HP loses · no time limit' : room.mode === 'chess' ? `Checkmate · capture question battles · ${room.time_limit_seconds ? `${Math.round(room.time_limit_seconds / 60)} min per player` : 'no clock'}` : room.goal_type === 'time'
                 ? remainingSeconds === null
                     ? `${Math.round(Number(room.time_limit_seconds) / 60)} minute limit`
                     : `Time left · ${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`
                 : room.mode === 'skyline' ? '36-section rooftop route'
                     : room.mode === 'sports' ? `${room.point_limit} goal${Number(room.point_limit) === 1 ? '' : 's'}`
-                    : room.mode === 'shooter' ? `${room.point_limit} combat points`
+                    : room.mode === 'shooter' ? `${room.point_limit} kills`
                         : `${Number(room.point_limit).toLocaleString()} point goal`;
             const joinLabel = room.mode !== 'chess' && state.allow_late_join ? 'Late joining allowed' : 'Joining locks at start';
             document.getElementById('hosted-room-meta').textContent = `${goalLabel} · ${players.length} / ${playerLimit} players · ${joinLabel}`;
@@ -9732,7 +9753,7 @@
                     classic: ['Answer questions continuously. Every fifth correct answer in a row earns double points; a wrong answer or skip resets your streak.', 'Choose an answer · Skip to move on'],
                     rush: ['Correct answers earn points and a choice of treasure chests. Find bonus points, double your score, or choose a rival to raid for 25% of their points.', 'Answer · Choose a chest · Pick a rival when raiding'],
                     quizlab: ['Answer correctly to amplify your signal, decode for guaranteed data, or risk an overload for four times the data. A failed overload resets your signal level but not your saved data.', 'Answer · Amplify, decode or overload'],
-                    quizrace: ['Answer questions to drive toward 1,000 m. Every fifth correct answer in a row is a double-distance boost. The first to finish wins, or the furthest driver wins at the time limit.', 'Answer · Build streaks · Race to the finish'],
+                    quizrace: ['Each correct answer moves your car forward. A wrong answer sends you back to the start; the highest current streak wins when time runs out, or the first to the target wins.', 'Answer · Build a streak · Race to the finish'],
                     survival: ['Players are shuffled into two teams. The first team to reach 20 correct answers wins; if time runs out, the higher team total wins. Joining locks at the start.', 'Choose an answer · Skip to move on'],
                     defense: ['Red vs blue: correct answers earn your own cash; kills pay nothing. Spend it to build or upgrade friendly towers and buy recurring enemies for rivals. Waves get stronger until a base falls.', 'WASD walk · Click build/select · Buy recurring enemies · Q/E earn your own cash'],
                     skyline: ['Climb rooftops, machinery and low-gravity Space. At narrow wall shafts, hold toward a wall and press Space, then steer toward the opposite wall and jump again. Blue arrows mark jump-through platforms. Falls can land on lower routes; R returns to your saved checkpoint.', 'A/D run · Space jump (twice) / wall jump · Shift dash · R checkpoint'],
@@ -9742,10 +9763,10 @@
                     duel: ['Hold the glowing hill alone to score. Charge Thunder Hammer by holding the hill or landing attacks.', 'A/D move · Space jump · S guard · E/click swing · R charged Special (12s cooldown) · Shift dodge · Q recharge'],
                     crypto: ['Trade six assets, react to market news and build mining rigs.', '1-6 pick · B buy · S sell'],
                     shooter: ['Eliminate other players to score. Solo runs without opponents use drones. Follow the edge arrows or minimap to find opponents.', 'WASD move · mouse aim · F/click fire · Space/E blast · Shift dash · Q reload'],
-                    chess: ['Move freely. A capture starts a question race; the stronger piece gets a one-second head start per material point of advantage. The winner keeps their piece, and kings cannot be removed.', 'Tap or drag to move · Answer first to win a capture battle']
+                    chess: ['With a chess clock, take turns; otherwise move freely. A capture starts a question race; the stronger piece gets a one-second head start per material point of advantage. Clocks pause during the race.', 'Tap or drag to move · Answer first to win a capture battle']
                 }[room.mode] || ['Answer flashcard questions faster than everyone else.', 'Answer correctly to score points.'];
                 const { resource, multiplier } = this.questionRewardInfo(room.mode);
-                lobbyInfo.innerHTML = `<div class="lobby-mode"><strong>${this.escapeHTML(modeNames[room.mode] || 'Live game')}</strong><span>${this.escapeHTML(goalLabel)} · ${room.mode === 'chess' ? 'First correct answer wins each capture' : room.mode === 'rush' ? `Treasure based on ${Number(room.state?.question_reward) || 20} points` : room.mode === 'quizlab' ? `Base decode: ${Number(room.state?.question_reward) || 20} data` : `+${(Number(room.state?.question_reward) || 20) * multiplier} ${resource.toLowerCase()} per correct answer`}</span></div>
+                lobbyInfo.innerHTML = `<div class="lobby-mode"><strong>${this.escapeHTML(modeNames[room.mode] || 'Live game')}</strong><span>${this.escapeHTML(goalLabel)} · ${room.mode === 'chess' ? 'First correct answer wins each capture' : room.mode === 'quizrace' ? 'Wrong answers reset your progress' : room.mode === 'rush' ? `Treasure based on ${Number(room.state?.question_reward) || 20} points` : room.mode === 'quizlab' ? `Base decode: ${Number(room.state?.question_reward) || 20} data` : `+${(Number(room.state?.question_reward) || 20) * multiplier} ${resource.toLowerCase()} per correct answer`}</span></div>
                     <p>${this.escapeHTML(info[0])}</p>
                     <p class="lobby-controls"><i class="fas fa-keyboard"></i> ${this.escapeHTML(info[1])}</p>
                     <p class="lobby-controls"><i class="fas fa-circle-question"></i> Answering questions powers you up. Press Q in game to open one.</p>`;
@@ -9960,7 +9981,7 @@
             const roomDeck = selectedDeck || this.roomStudyDeck(room);
             const botDefs = [['b1', 'Nova', '#f472b6'], ['b2', 'Kite', '#facc15'], ['b3', 'Rook', '#4ade80']].slice(0, botCount);
             const fake = {
-                mode: room.mode, room_code: 'PRACTICE', goal_type: 'points', point_limit: 99999, host_id: user.id,
+                mode: room.mode, room_code: 'PRACTICE', goal_type: config.goalType || 'time', point_limit: config.pointLimit || 99999, time_limit_seconds: config.chessClock || 0, host_id: user.id,
                 deck_title: roomDeck?.title || 'Flashcards',
                 started_at: new Date().toISOString(),
                 state: { question_reward: reward, players: [me, ...botDefs.map(([id, nickname, color], i) => ({ id, nickname, color, skin: ['skin_robot', 'skin_ninja', 'skin_alien'][i] }))] }
@@ -10093,10 +10114,9 @@
                     if (c >= bot.ai.quizNext) {
                         if (bot.ai.rng() < .75) {
                             bot.ai.quizStreak = (bot.ai.quizStreak || 0) + 1;
-                            bot.score += sessionReward(bot);
-                            if (mode === 'quizrace') bot.score = Math.min(1000, bot.score);
+                            bot.score += mode === 'quizrace' ? 1 : sessionReward(bot);
                             bot.correct = (bot.correct || 0) + 1;
-                        } else bot.ai.quizStreak = 0;
+                        } else { bot.ai.quizStreak = 0; if (mode === 'quizrace') bot.score = 0; }
                         bot.ai.quizNext = c + 4 + bot.ai.rng() * 5;
                     }
                 }
@@ -10570,7 +10590,9 @@
                 const challenges = await window.StudBudCommunityGames.friendCall('studbud_list_bud_challenges');
                 if (window.StudBudCloud.user?.id !== userId || window.StudBudCloud.offlineMode) return;
                 list.innerHTML = challenges.length ? challenges.map(challenge => {
-                    const time = challenge.time_limit_seconds ? `${Math.round(challenge.time_limit_seconds / 60)} min` : 'No time limit';
+                    const time = challenge.mode === 'chess' ? (challenge.time_limit_seconds ? `${Math.round(challenge.time_limit_seconds / 60)} min per player` : 'No clock')
+                        : challenge.goal_type === 'points' && challenge.mode !== 'defense' ? `First to ${challenge.point_limit} ${challenge.mode === 'shooter' ? 'kills' : challenge.mode === 'quizrace' ? 'correct answers' : 'points'}`
+                        : challenge.time_limit_seconds ? `${Math.round(challenge.time_limit_seconds / 60)} min` : 'No time limit';
                     return `<li class="friend-row"><span class="friend-identity"><strong>${this.escapeHTML(challenge.username)}</strong><span>${this.escapeHTML(this.gameModeLabel(challenge.mode))} · ${this.escapeHTML(challenge.deck_title)} · ${time}</span></span><span class="friend-actions"><button type="button" class="primary-btn" data-action="challenge-accept" data-id="${this.escapeHTML(challenge.id)}">Accept</button><button type="button" class="ghost-btn" data-action="challenge-decline" data-id="${this.escapeHTML(challenge.id)}">Decline</button></span></li>`;
                 }).join('') : '<li class="empty-state">No game challenges right now.</li>';
                 status.textContent = '';
@@ -10603,9 +10625,12 @@
                 <p>They can accept in Buds. The match starts automatically; no join code is needed.</p>
                 <label>Game<select name="mode">${modes.map(mode => `<option value="${this.escapeHTML(mode.id)}">${this.escapeHTML(mode.name)}</option>`).join('')}</select></label>
                 <label>Flashcard set<select name="deckId">${decks.map(deck => `<option value="${this.escapeHTML(deck.id)}">${this.escapeHTML(deck.title || 'Untitled set')}</option>`).join('')}</select></label>
+                <label data-challenge-goal>Win condition<select name="goalType"><option value="time">Time limit</option><option value="points">First to target</option></select></label>
+                <label data-challenge-points>Target<input name="pointLimit" type="number" min="1" max="10000" value="20" required></label>
+                <label data-challenge-clock>Chess clock<select name="chessClock"><option value="0">No clock</option><option value="180">3 minutes per player</option><option value="300">5 minutes per player</option><option value="600">10 minutes per player</option><option value="900">15 minutes per player</option></select></label>
                 <label data-challenge-time>Time limit (minutes)<input name="timeLimit" type="number" min="1" max="60" step="1" value="5" required></label>
                 <label data-challenge-reward>Reward setting<input name="questionReward" type="number" min="5" max="100" step="1" value="20" required></label>
-                <p class="settings-hint">Chess and Team Tower Defense have no time limit. Chess does not use a reward setting. Challenges expire after 10 minutes.</p>
+                <p class="settings-hint">Chess clocks pause during capture questions. Challenges expire after 10 minutes.</p>
                 <p class="report-status" role="status"></p><div class="admin-actions"><button class="primary-btn" type="submit">Send challenge</button><button class="secondary-btn" type="button" data-challenge-cancel>Cancel</button></div></form>`;
             const form = dialog.firstElementChild;
             let sending = false;
@@ -10616,16 +10641,25 @@
             };
             const updateFields = () => {
                 const mode = form.elements.mode.value;
-                const timed = !['chess', 'defense'].includes(mode);
+                const configurable = ['classic', 'rush', 'quizlab', 'quizrace', 'shooter'].includes(mode);
+                const target = configurable && form.elements.goalType.value === 'points';
+                const timed = !['chess', 'defense'].includes(mode) && !target;
+                form.elements.goalType.disabled = !configurable;
+                form.querySelector('[data-challenge-goal]').classList.toggle('hidden', !configurable);
+                form.elements.pointLimit.disabled = !target;
+                form.querySelector('[data-challenge-points]').classList.toggle('hidden', !target);
+                form.elements.chessClock.disabled = mode !== 'chess';
+                form.querySelector('[data-challenge-clock]').classList.toggle('hidden', mode !== 'chess');
                 form.elements.timeLimit.disabled = !timed;
                 form.querySelector('[data-challenge-time]').classList.toggle('hidden', !timed);
-                form.elements.questionReward.disabled = mode === 'chess';
-                form.querySelector('[data-challenge-reward]').classList.toggle('hidden', mode === 'chess');
+                form.elements.questionReward.disabled = ['chess', 'quizrace'].includes(mode);
+                form.querySelector('[data-challenge-reward]').classList.toggle('hidden', form.elements.questionReward.disabled);
             };
             dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
             dialog.addEventListener('keydown', event => event.stopPropagation());
             dialog.addEventListener('click', event => { if (event.target.closest('[data-challenge-cancel]')) close(); });
             form.elements.mode.addEventListener('change', updateFields);
+            form.elements.goalType.addEventListener('change', updateFields);
             form.addEventListener('submit', async event => {
                 event.preventDefault();
                 if (sending || !form.reportValidity()) return;
@@ -10639,7 +10673,9 @@
                     if (!deck) throw new Error('Choose a flashcard set.');
                     const mode = form.elements.mode.value;
                     const options = {
-                        time_limit_seconds: ['chess', 'defense'].includes(mode) ? 0 : Number(form.elements.timeLimit.value) * 60,
+                        goal_type: ['chess', 'defense'].includes(mode) ? 'points' : form.elements.goalType.disabled ? 'time' : form.elements.goalType.value,
+                        point_limit: form.elements.pointLimit.disabled ? 1000 : Number(form.elements.pointLimit.value),
+                        time_limit_seconds: mode === 'chess' ? Number(form.elements.chessClock.value) : mode === 'defense' ? 0 : form.elements.timeLimit.disabled ? 300 : Number(form.elements.timeLimit.value) * 60,
                         question_reward: mode === 'chess' ? 1 : this.questionRewardValue(form.elements.questionReward.value),
                         allow_late_join: false
                     };
@@ -10656,6 +10692,11 @@
                     sending = false; close();
                     Router.navigate('multiplayer');
                     this.openHostedGame(room);
+                    if (room.goal_type && (room.goal_type !== options.goal_type
+                        || (options.goal_type === 'points' && Number(room.point_limit) !== options.point_limit)
+                        || (mode === 'chess' && Number(room.time_limit_seconds) !== options.time_limit_seconds))) {
+                        window.StudBudDialogs.notify('The challenge was sent, but the server did not save its selected settings. Apply the updated supabase-setup.sql before using them.');
+                    }
                 } catch (error) {
                     status.textContent = `Could not send challenge. ${this.friendlyErrorMessage(error)}`;
                     sending = false; submit.disabled = false;
@@ -12035,7 +12076,10 @@
                         const bots = Number(form?.elements.botCount?.value);
                         this.startPractice(mode, {
                             deckId: form?.elements.deckId?.value || undefined,
-                            timeLimitSeconds: form?.elements.unlimited?.checked ? 0 : minutes * 60,
+                            timeLimitSeconds: form?.elements.goalType?.value === 'points' && !form.elements.goalType.disabled || form?.elements.unlimited?.checked ? 0 : minutes * 60,
+                            goalType: form?.elements.goalType?.disabled ? 'time' : form?.elements.goalType?.value,
+                            pointLimit: form?.elements.pointLimit?.disabled ? 99999 : Number(form?.elements.pointLimit?.value),
+                            chessClock: form?.elements.chessClock?.disabled ? 0 : Number(form?.elements.chessClock?.value),
                             botCount: Number.isInteger(bots) ? bots : 3,
                             questionReward: mode === 'chess' ? 1 : this.questionRewardValue(form.elements.questionReward.value)
                         });

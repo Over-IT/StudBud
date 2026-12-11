@@ -92,10 +92,10 @@ assert.ok(!rules.legal(checked, 4, 20, 1), 'checked king cannot move down the at
 assert.equal(rules.move(sparse([8, 'P']), 8, 0, 0).board[0], 'Q', 'white promotion');
 assert.equal(rules.move(sparse([55, 'p']), 55, 63, 1).board[63], 'q', 'black promotion');
 
-function make(userId, practice = false, chess) {
+function make(userId, practice = false, chess, clockSeconds = 0) {
     const session = {
         mode: 'chess', preview: false, practice, isHost: userId === 'host', user: { id: userId },
-        room: { host_id: 'host', state: { chess } }, code: 'ABCDEF', score: 0,
+        room: { host_id: 'host', time_limit_seconds: clockSeconds, state: { chess } }, startedAt: 200000, code: 'ABCDEF', score: 0,
         roster: new Map([['host', {}], ['guest', {}]]), remotes: new Map([['host', {}], ['guest', {}]]),
         overlay: new Element(), cards: [{ front: '1 + 1', back: '2' }, { front: '1 + 2', back: '3' }],
         questionHistory: [], countdown: 0, over: false, paused: false,
@@ -224,6 +224,42 @@ assert.equal(dragGame.ghost, null);
 const solo = make('host', true);
 solo.game.update(6);
 assert.equal(solo.game.state.revision, 1, 'solo opponent can play a legal move');
+now = 200000;
+const timed = make('host', false, undefined, 300), timedGuest = make('guest', false, undefined, 300);
+timed.api.serverNow = timedGuest.api.serverNow = () => now;
+assert.deepEqual([...timed.game.state.clock.remaining], [300000, 300000], 'the configured clock initializes for each player');
+assert.equal(timed.game.state.clock.at, now, 'the clock starts with the shared match start');
+now += 5000;
+timed.game.request({ kind: 'move', from: 52, to: 36, revision: 0 });
+assert.deepEqual([...timed.game.state.clock.remaining], [295000, 300000], 'only the active clock runs');
+assert.equal(timed.game.state.clock.turn, 1, 'a move passes the clock to the opponent');
+transmit(timed, timedGuest);
+assert.equal(timedGuest.game.state.clock.remaining[0], 295000, 'clock state is synchronized');
+const resumedTimed = make('host', false, JSON.parse(JSON.stringify(timed.game.state)), 300);
+assert.equal(resumedTimed.game.state.clock.remaining[0], 295000, 'reconnection restores the saved clocks');
+timed.game.request({ kind: 'move', from: 51, to: 35, revision: 1 });
+assert.match(timed.message, /invalid/, 'a player cannot move out of turn with a clock');
+timed.game.state.board = sparse([60, 'K'], [4, 'k'], [24, 'R'], [16, 'p']);
+timed.game.state.clock.turn = 0;
+timed.game.state.clock.at = now;
+now += 3000;
+timed.game.request({ kind: 'move', from: 24, to: 16, revision: 1 });
+const timedBattle = timed.game.state.battle;
+const pausedClock = [...timed.game.clockValues()];
+now = timedBattle.startAt + 20000;
+assert.deepEqual([...timed.game.clockValues()], pausedClock, 'both clocks pause throughout a capture question');
+const timedCard = timed.game.battleCard(timedBattle, 0);
+timed.game.request({ kind: 'battle-answer', battle: timedBattle.id, attempt: 0, cardIndex: timedCard, answer: timed.cards[timedCard].back });
+assert.equal(timed.game.state.clock.turn, 1, 'the defending side moves after the battle');
+now += 4000;
+assert.deepEqual([...timed.game.clockValues()], [292000, 296000], 'the next clock resumes only after the battle');
+timed.game.state.clock.remaining[1] = 100;
+timed.game.state.clock.at = now;
+now += 101;
+timed.game.update(0.1);
+assert.equal(timed.game.state.winner, 0, 'running out of time awards the match to the opponent');
+assert.equal(timed.game.state.endReason, 'time');
+assert.ok(rules.validState(timed.game.state), 'clock state can be restored');
 assert.equal(saved.length > 0, true, 'host snapshots are persisted');
 assert.ok(saved.every(rules.validState), 'all persisted snapshots have the expected shape');
 assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'chessGame.js'), 'utf8'), /How to win &amp; special moves|Checkmate wins: threaten/, 'chess help explains only the question-powered difference, not basic chess');
@@ -236,7 +272,7 @@ assert.match(sql, /v_serial <= coalesce/);
 assert.match(sql, /value::integer > 8000/, 'the database accepts the full queen-versus-pawn handicap');
 assert.match(sql, /'public_deck_id', v_room.state -> 'public_deck_id'/);
 assert.match(sql, /'source_deck_id', v_room.state -> 'source_deck_id'/);
-assert.match(sql, /v_goal_type := 'points'; v_time_limit := 0; v_reward := 1/);
+assert.match(sql, /v_goal_type := 'points'; v_reward := 1/);
 assert.match(sql, /set expires_at = 'infinity'::timestamptz/);
 assert.match(sql, /status = case when mode = 'chess' and status = 'playing' and jsonb_array_length\(v_players\) < jsonb_array_length\(v_room.state -> 'players'\) then 'finished'/);
 assert.ok((sql.match(/expires_at = case when mode = 'chess'/g) || []).length >= 3, 'king-capture, host-leave and guest-leave endings restore cleanup expiry');

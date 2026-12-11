@@ -125,12 +125,20 @@ function spectator() {
             lab.game.closeReward();
         } finally { sandbox.Math.random = random; }
         const race = make('a', 'quizrace');
-        race.score = 980;
-        race.game.reward();
-        assert.equal(race.score, 1000, 'race distance stops at the finish line');
+        race.room.goal_type = 'points'; race.room.point_limit = 2;
+        race.game.update(); race.callback(true);
+        assert.equal(race.score, 1, 'a correct answer advances the car once');
+        race.t = 1; race.game.update(); race.callback(false);
+        assert.equal(race.score, 0, 'a wrong answer resets race progress');
+        race.t = 2; race.game.update(); race.callback(true);
+        race.t = 3; race.game.update(); race.callback(true);
+        assert.equal(race.score, 2);
         race.game.update();
-        assert.equal(race.game.finished, true, 'the first driver at 1,000 m finishes the race');
-        assert.equal(P.valueText.call({ game: race.game }, { s: 1000 }), '1,000 m');
+        assert.equal(race.game.finished, true, 'the first driver at the configured target finishes the race');
+        assert.equal(P.valueText.call({ game: race.game }, { s: 2 }), '2 correct');
+        const timedRace = make('a', 'quizrace');
+        timedRace.room.goal_type = 'time'; timedRace.score = 1001; timedRace.game.update();
+        assert.notEqual(timedRace.game.finished, true, 'timed races do not end at a fixed distance');
 
         const host = make('a', 'survival'), player = make('b', 'survival');
         assert.deepEqual({ ...host.game.teams }, { ...player.game.teams }, 'all clients shuffle the same starting roster');
@@ -353,6 +361,20 @@ function spectator() {
         assert.equal(ended, 0, 'unfinished participants are still respected');
         const guest = spectator(); guest.isHost = false; guest.finish = () => assert.fail('guest ended room');
         P.hostEnd.call(guest);
+    }
+    {
+        const s = spectator();
+        s.mode = 'shooter'; s.game.scoreGoal = false;
+        s.room.goal_type = 'points'; s.room.point_limit = 5; s.deadline = Infinity;
+        s.remotes = new Map([['a', { score: 100, goal: 4 }], ['b', { score: 100, goal: 2 }]]);
+        let ended = 0; s.hostEnd = () => ended++;
+        s.checkEnd();
+        assert.equal(ended, 0, 'score alone does not end a kill-target match');
+        s.remotes.get('a').goal = 5; s.checkEnd();
+        assert.equal(ended, 1, 'a hosted match ends at the kill target');
+        s.practice = true; s.testing = false; s.finish = () => ended++;
+        s.checkEnd();
+        assert.equal(ended, 2, 'a solo match also ends at the kill target');
     }
     {
         let saved = 0;
