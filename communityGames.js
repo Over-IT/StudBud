@@ -871,26 +871,40 @@
             return data;
         }
 
-        async createRoom(roomCode, nickname, deck, mode, options = {}) {
+        async createRoom(roomCode, nickname, deck, mode, options = {}, challengeTarget = null) {
             window.StudBudNameModeration.assertAllowed(nickname, 'Nickname');
             const cards = (deck.cards || []).filter(card => String(card.front || '').trim() && String(card.back || '').trim())
                 .map(card => ({ front: String(card.front).trim().slice(0, 1000), back: String(card.back).trim().slice(0, 1000),
                     distractors: (card.distractors || []).map(text => String(text).trim().slice(0, 1000)).filter(Boolean).slice(0, 3) }));
             if (!cards.length) throw new Error('Choose a set with at least one complete card.');
-            const { data, error } = await (await this.gameClient()).rpc('studbud_create_game_room', {
+            const args = {
                 p_code: roomCode,
                 p_nickname: nickname,
                 p_deck_title: String(deck.title || 'Flashcards').slice(0, 100),
                 p_cards: cards,
                 p_mode: mode,
                 p_options: { ...options, source_deck_id: String(deck.id || '').slice(0, 100), public_deck_id: deck.communityDeckId || deck.communitySourceId || null }
-            });
+            };
+            const { data, error } = await (await this.gameClient()).rpc(
+                challengeTarget ? 'studbud_create_bud_challenge' : 'studbud_create_game_room',
+                challengeTarget ? { ...args, p_recipient: challengeTarget } : args
+            );
             if (error) {
                 const roomError = new Error(`Could not create the game: ${error.message}`);
                 roomError.code = error.code;
                 throw roomError;
             }
             return this.applyGuestColor(roomCode, data);
+        }
+
+        async respondBudChallenge(id, accept, nickname) {
+            if (accept) window.StudBudNameModeration.assertAllowed(nickname, 'Nickname');
+            const client = await this.gameClient(), sentAt = performance.now();
+            const { data, error } = await client.rpc('studbud_respond_bud_challenge', {
+                p_challenge: id, p_accept: accept, p_nickname: nickname
+            });
+            if (error) throw new Error(`Could not respond to the challenge: ${error.message}`);
+            return accept ? this.recordRoomClock(data, sentAt) : null;
         }
 
         guestColor() {

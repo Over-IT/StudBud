@@ -13,6 +13,25 @@ const maps = [];
 const SEEDS = [1, 42, 12345, 67890, 45678, 0xffffffff];
 {
     const game = makeGame(42);
+    for (const fps of [30, 60, 120]) {
+        const mover = { x: 120, y: 0, w: 20, h: 20, dx: 120, dy: 0, mover: true };
+        game.movers = [mover];
+        game.me = { x: 60, y: 0, w: 20, h: 20, vx: 0, vy: 0, onGround: false };
+        game.pushMovingPlatforms();
+        assert.equal(game.me.x, 140, `${fps} FPS: a fast moving platform cannot pass through a player`);
+        Object.assign(mover, { x: 60, y: -30, w: 30, h: 20, dx: 0, dy: -100 });
+        Object.assign(game.me, { x: 65, y: 0, w: 20, h: 20, vx: 0, vy: 0, ground: null });
+        game.pushMovingPlatforms();
+        assert.equal(game.me.y, -50, `${fps} FPS: a rising platform catches the player`);
+        assert.equal(game.me.ground, mover);
+        Object.assign(mover, { x: 120, y: 0, w: 20, h: 20, dx: 120, dy: 0, oneway: true });
+        Object.assign(game.me, { x: 60, y: 0, ground: null });
+        game.pushMovingPlatforms();
+        assert.equal(game.me.x, 60, 'one-way platforms do not push players sideways');
+    }
+}
+{
+    const game = makeGame(42);
     const solidObjects = game.solids.filter(p => p.cityKit === 'catwalk' || p.cityKit === 'beam' || p.meteor
         || p.prop === 'crate' || p.factoryBelt || p.piston);
     assert.ok(solidObjects.length > 10);

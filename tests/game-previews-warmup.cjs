@@ -728,18 +728,19 @@ console.log('Shooter collision substeps and solo/test bot resources passed.');
     const bullet = { x: victim.x, y: victim.y, by: attacker.id, own: false, dmg: 10, life: 1 };
     demo.game.hitBot(bullet);
     app.tickPracticeBots(demo, 0);
-    assert.equal(attacker.score, 4);
+    assert.equal(attacker.score, 0);
     assert.equal(attacker.goal, 0, 'hitting a bot does not count as an elimination');
     demo.game.hitBot({ ...bullet, dmg: 30, life: 1 });
     app.tickPracticeBots(demo, 0);
     assert.equal(attacker.playerKills, 1);
-    assert.equal(attacker.goal, 3, 'bot-vs-bot elimination matches the player objective weighting');
+    assert.equal(attacker.goal, 1, 'bot-vs-bot elimination counts as one kill');
+    assert.equal(victim.deaths, 1, 'bot deaths are counted');
     demo.game.hitBot({ ...bullet, dmg: 30, life: 1 });
     assert.equal(attacker.playerKills, 1, 'respawning victims cannot be credited twice');
     demo.onEmit({ k: 'ko', by: attacker.id });
     app.tickPracticeBots(demo, 0);
-    assert.equal(attacker.goal, 6, 'local-player eliminations use the same leaderboard metric');
-    assert.equal(attacker.goal, attacker.playerKills * 3);
+    assert.equal(attacker.goal, 2, 'local-player eliminations use the same leaderboard metric');
+    assert.equal(attacker.goal, attacker.playerKills);
     console.log('Shooter bot leaderboard counts actual eliminations rather than raw hit/KO points.');
 }
 

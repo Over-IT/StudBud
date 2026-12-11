@@ -47,7 +47,7 @@
     };
     const MODE_STYLE = { skyline: 'summit', river: 'lagoon', market: 'bazaar', miner: 'cavern', duel: 'battle', shooter: 'orbit',
         sports: 'stadium', crypto: 'neon', defense: 'fortress', chess: 'zen', hack: 'midnight', frenzy: 'frenzy', fishing: 'tropic',
-        classic: 'sunrise', rush: 'pixel', survival: 'survival' };
+        classic: 'sunrise', rush: 'pixel', quizlab: 'neon', quizrace: 'stadium', survival: 'survival' };
     const PLAYLISTS = {
         skyline: ['summit', 'sunrise', 'bazaar'],
         factory: ['foundry', 'pixel', 'battle'],
@@ -58,7 +58,7 @@
         crypto: ['neon', 'funk', 'midnight'], defense: ['fortress', 'survival', 'orbit'],
         chess: ['zen', 'cavern'], hack: ['midnight', 'neon'],
         frenzy: ['frenzy', 'pixel', 'stadium'], fishing: ['tropic', 'lagoon'],
-        classic: ['sunrise', 'bazaar'], rush: ['pixel', 'frenzy', 'foundry'],
+        classic: ['sunrise', 'bazaar'], rush: ['pixel', 'frenzy', 'foundry'], quizlab: ['neon', 'starlight'], quizrace: ['stadium', 'frenzy'],
         survival: ['survival', 'fortress', 'battle']
     };
 

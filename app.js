@@ -6517,7 +6517,7 @@
                         <label>Simulated players (single player only)<select id="admin-game-test-bots"><option value="0">No bots</option><option value="1">1 bot</option><option value="2">2 bots</option><option value="3" selected>3 bots</option></select></label>
                         <label>Map seed (optional)<input id="admin-game-test-seed" type="number" min="0" max="4294967295" step="1" placeholder="Default map"></label>
                         <label>Energy<select id="admin-game-test-energy"><option value="unlimited">Unlimited</option><option value="limited">Limited</option></select></label>
-                        <label id="admin-game-test-reward-label" class="hidden">Energy per question<input id="admin-game-test-reward" type="number" min="5" max="100" step="1" value="20" disabled><small>Chess: one move per answer.</small></label>
+                        <label id="admin-game-test-reward-label" class="hidden">Energy per question<input id="admin-game-test-reward" type="number" min="5" max="100" step="1" value="20" disabled><small>Chess: question races decide captures.</small></label>
                     </div>
                     <div class="admin-actions">
                         <button type="button" class="primary-btn" data-admin-action="test-game"><i class="fas fa-flask" aria-hidden="true"></i> Launch test</button>
@@ -6838,7 +6838,7 @@
         }
 
         questionRewardInfo(mode) {
-            const resource = ({ classic: 'Points', rush: 'Base points', survival: 'Points', miner: 'Fuel', frenzy: 'Bait', fishing: 'Bait', shooter: 'Ammo', crypto: 'Research cash', hack: 'Crypto', defense: 'Your cash' })[mode] || 'Energy';
+            const resource = ({ classic: 'Points', rush: 'Base points', quizlab: 'Base data', quizrace: 'Distance (m)', survival: 'Points', miner: 'Fuel', frenzy: 'Bait', fishing: 'Bait', shooter: 'Ammo', crypto: 'Research cash', hack: 'Crypto', defense: 'Your cash' })[mode] || 'Energy';
             const multiplier = mode === 'crypto' ? 8 : ['hack', 'defense'].includes(mode) ? 3 : window.StudBudArcade?.resourceRewardMultiplier?.(mode) ?? 1;
             return { resource, multiplier };
         }
@@ -6862,8 +6862,10 @@
                 shooter: [25, 35, 'Default 30 converts to 60 ammo: about 10 seconds of continuous basic fire. Rapid weapons and the shockwave use it faster.'],
                 crypto: [15, 30, 'Pays 120-240 research cash before analyst bonuses. Trading has no refill cycle.'],
                 hack: [10, 25, 'Pays 30-75 crypto per mining answer. This changes payouts, not question frequency.'],
-                classic: [20, 40, 'Points for each correct answer.'],
-                rush: [20, 40, 'Correct answers award 1x, 2x or 4x this amount and may trigger a steal.']
+                classic: [20, 40, 'Points for each correct answer; every fifth consecutive correct answer earns double.'],
+                rush: [20, 40, 'Correct answers earn base points and a choice of treasure chest.'],
+                quizlab: [20, 40, 'Decoding earns base data multiplied by your signal level.'],
+                quizrace: [20, 40, 'Distance for each correct answer; every fifth consecutive correct answer earns double.']
             };
             const [min, max, explanation] = recommendations[mode] || recommendations.skyline;
             return { min, max, suggested: Math.round((min + max) / 10) * 5, explanation };
@@ -6896,6 +6898,11 @@
 
         updateMultiplayerModeSetup(mode) {
             const chess = mode === 'chess';
+            document.querySelectorAll('.multiplayer-mode[data-mode]').forEach(button => {
+                const selected = button.dataset.mode === mode;
+                button.classList.toggle('selected', selected);
+                button.setAttribute('aria-pressed', String(selected));
+            });
             const lateJoin = document.getElementById('host-game-late-join');
             if (lateJoin) {
                 lateJoin.disabled = chess || mode === 'survival';
@@ -6922,9 +6929,11 @@
             const soloNote = document.getElementById('solo-game-note');
             if (soloNote) soloNote.textContent = chess ? 'Vs computer · checkmate wins.' : 'Signed-in players earn coins.';
             const labels = {
-                classic: ['Quiz Sprint', 'Keep answering to earn points and climb the leaderboard.'],
-                rush: ['Treasure Quiz', 'Correct answers earn random treasure and can steal from rivals.'],
-                survival: ['Team Race', 'Random teams race to 20 correct answers together.'],
+                classic: ['Brain Blitz', 'Build a streak for bonus points and climb the leaderboard.'],
+                rush: ['Vault Raiders', 'Choose surprise chests and raid rivals after correct answers.'],
+                quizlab: ['Signal Surge', 'Upgrade your signal, decode it or risk an overload for more data.'],
+                quizrace: ['Brainwave Speedway', 'Race to 1,000 m by answering questions and building streaks.'],
+                survival: ['Brainstorm Battle', 'Random teams race to 20 correct answers together.'],
                 defense: ['Team Tower Defense', 'Answer for cash, build towers, send enemies at rivals.'],
                 skyline: ['Escape to Space', 'Parkour from the rooftops up to space.'],
                 river: ['River Fishing', 'Catch fish, ride waves and win duels for the heaviest haul in lbs.'],
@@ -6933,14 +6942,15 @@
                 duel: ['King of the Hill', 'Hold the zone and knock rivals off.'],
                 crypto: ['Crypto Trading', 'Trade six assets and answer questions for cash.'],
                 shooter: ['Arena Shooter', 'Dash, upgrade your blaster and outfight rivals.'],
-                chess: ['Question Chess', '1v1 chess · one move per correct answer.']
+                chess: ['Question Chess', '1v1 chess · move freely and race to answer when a piece is captured.']
             };
             const [title, description] = labels[mode] || labels.skyline;
             document.getElementById('multiplayer-preview-title').textContent = title;
             document.getElementById('multiplayer-preview-description').textContent = description;
             const { resource, multiplier } = this.questionRewardInfo(mode);
             const factor = ({ [4 / 3]: '4/3', [5 / 3]: '5/3', [2 / 3]: '2/3' })[multiplier] || multiplier;
-            const resourceLabel = `${resource} per correct answer${multiplier !== 1 ? ` (${factor}x setting, rounded${mode === 'crypto' ? ' + analysts' : ''})` : ''}`;
+            const resourceLabel = mode === 'quizlab' ? 'Base data for decoding'
+                : `${resource} per correct answer${multiplier !== 1 ? ` (${factor}x setting, rounded${mode === 'crypto' ? ' + analysts' : ''})` : ''}`;
             for (const id of ['host-game-resource-label', 'solo-game-resource-label']) {
                 const label = document.getElementById(id);
                 if (label) label.textContent = resourceLabel;
@@ -6963,7 +6973,7 @@
             const heading = document.getElementById('multiplayer-flow-heading');
             const subheading = document.getElementById('multiplayer-flow-subheading');
             if (heading) heading.textContent = solo ? 'Choose a singleplayer game' : 'Choose a live game';
-            if (subheading) subheading.textContent = solo ? 'Play question games or action games against computer players.' : 'Pick a question-first game or an action challenge.';
+            if (subheading) subheading.textContent = solo ? 'Games are ordered from more questions to more gameplay. Play against computer players.' : 'Games are ordered from more questions to more gameplay.';
             const title = document.getElementById('game-club-heading');
             const description = document.getElementById('game-club-description');
             if (title) title.textContent = solo ? 'Singleplayer Study Club' : 'Multiplayer Study Club';
@@ -7469,8 +7479,7 @@
                 demo.onEmit = ev => {
                     const attacker = bots.find(b => b.id === ev.by);
                     if (!attacker) return;
-                    if (ev.k === 'hit') attacker.score += 4;
-                    else if (ev.k === 'ko') { attacker.score += 100; attacker.playerKills = (attacker.playerKills || 0) + 1; }
+                    if (ev.k === 'ko') { attacker.score++; attacker.playerKills = (attacker.playerKills || 0) + 1; }
                 };
             } else if (mode === 'miner') {
                 bots.forEach((b, i) => { b.x = (game.spawnCol ?? 35) * 48 + (i - 1) * 76; b.y = 3.6 * 48; b.fuel = b.ai.fuel; b.carry = 0; b.items = 0; b.ai.sector = this.minerSectors(game)[i]; });
@@ -7676,7 +7685,7 @@
                 }
                 for (const w of game.walls) U.pushCircleOutOfRect(b, w);
                 b.x = U.clamp(b.x, 30, game.W - 30); b.y = U.clamp(b.y, 30, game.H - 30);
-                b.f = b.aim || 0; b.a = 0; b.ex = { o: 0 }; b.tx = b.x; b.ty = b.y;
+                b.f = b.aim || 0; b.a = 0; b.ex = { o: 0, deaths: b.deaths || 0 }; b.tx = b.x; b.ty = b.y;
             }
         }
 
@@ -7690,12 +7699,13 @@
             game.particles.burst(bullet.x, bullet.y, '#fde68a', 5, 120, 0.25, 3);
             const shooter = demo.bots.find(b => b.id === attacker);
             if (attacker === demo.meId) game.onEvent({ k: 'hit', by: demo.meId, dmg: bullet.dmg }, bot);
-            else if (shooter) shooter.score = (shooter.score || 0) + 4;
             if (bot.hp <= 0) {
                 bot.respawn = 2;
+                bot.deaths = (bot.deaths || 0) + 1;
+                bot.ex = { ...bot.ex, deaths: bot.deaths };
                 game.particles.burst(bot.x, bot.y, bot.color, 30, 380, 0.8, 6);
                 if (attacker === demo.meId) game.onEvent({ k: 'ko', by: demo.meId }, bot);
-                else if (shooter) { shooter.score = (shooter.score || 0) + 100; shooter.playerKills = (shooter.playerKills || 0) + 1; }
+                else if (shooter) { shooter.score = (shooter.score || 0) + 1; shooter.playerKills = (shooter.playerKills || 0) + 1; }
             }
             return true;
         }
@@ -9457,7 +9467,7 @@
             const room = this.hostedGameRoom;
             if (!room || room.host_id !== this.gameUser()?.id || this.hostRoleBusy) return;
             if (room.mode === 'survival' && room.status !== 'waiting') {
-                document.getElementById('hosted-room-status').textContent = 'Choose host or play before starting Team Race.';
+                document.getElementById('hosted-room-status').textContent = 'Choose host or play before starting Brainstorm Battle.';
                 return;
             }
             this.hostRoleBusy = true;
@@ -9627,7 +9637,7 @@
             const spectator = isHost && Boolean(state.host_spectator);
             panel.classList.toggle('smartboard-host', spectator);
             const roleButton = document.getElementById('hosted-mode-btn');
-            roleButton.classList.toggle('hidden', !isHost || room.status === 'finished' || (room.mode === 'survival' && room.status !== 'waiting'));
+            roleButton.classList.toggle('hidden', !isHost || room.status === 'finished' || Boolean(state.challenge_target) || (room.mode === 'survival' && room.status !== 'waiting'));
             roleButton.textContent = spectator ? 'Switch to play' : 'Host screen (no playing)';
             roleButton.setAttribute('aria-pressed', String(spectator));
             const hostNote = document.getElementById('hosted-mode-note');
@@ -9639,7 +9649,7 @@
             const me = players.find(player => player.id === this.gameUser().id);
             const modeNames = {
                 defense: 'Team Tower Defense',
-                classic: 'Quiz Sprint', rush: 'Treasure Quiz', survival: 'Team Race',
+                classic: 'Brain Blitz', rush: 'Vault Raiders', quizlab: 'Signal Surge', quizrace: 'Brainwave Speedway', survival: 'Brainstorm Battle',
                 skyline: 'Escape to Space', river: 'River Fishing', market: 'Package Delivery',
                 miner: 'Crystal Mining', duel: 'King of the Hill',
                 crypto: 'Crypto Trading', shooter: 'Arena Shooter', sports: 'Soccer', chess: 'Question Chess' };
@@ -9648,7 +9658,7 @@
             const remainingSeconds = room.goal_type === 'time' && room.started_at
                 ? Math.max(0, Math.ceil((new Date(room.started_at).getTime() + Number(room.time_limit_seconds) * 1000 - Date.now()) / 1000))
                 : null;
-            const goalLabel = room.mode === 'survival' ? 'Random teams · first to 20 correct answers or highest total at time limit' : room.mode === 'defense' ? 'Red vs blue · first base to 0 HP loses · no time limit' : room.mode === 'chess' ? 'Checkmate · one move per answer · no time limit' : room.goal_type === 'time'
+            const goalLabel = room.mode === 'survival' ? 'Random teams · first to 20 correct answers or highest total at time limit' : room.mode === 'quizrace' ? 'First to 1,000 m or furthest at time limit' : room.mode === 'defense' ? 'Red vs blue · first base to 0 HP loses · no time limit' : room.mode === 'chess' ? 'Checkmate · capture question battles · no time limit' : room.goal_type === 'time'
                 ? remainingSeconds === null
                     ? `${Math.round(Number(room.time_limit_seconds) / 60)} minute limit`
                     : `Time left · ${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`
@@ -9659,6 +9669,7 @@
             const joinLabel = room.mode !== 'chess' && state.allow_late_join ? 'Late joining allowed' : 'Joining locks at start';
             document.getElementById('hosted-room-meta').textContent = `${goalLabel} · ${players.length} / ${playerLimit} players · ${joinLabel}`;
             document.getElementById('hosted-room-code').textContent = room.room_code;
+            document.getElementById('hosted-room-code').closest?.('.hosted-room-code')?.classList.toggle('hidden', Boolean(state.challenge_target));
             const questionView = document.getElementById('hosted-question');
             questionView.classList.add('hidden');
             const rankedPlayers = players.map(player => room.mode === 'defense'
@@ -9696,7 +9707,7 @@
                                                 : ['frenzy', 'fishing'].includes(room.mode) ? `${Number(player.score || 0)} lbs · ${Number(player.streak || 0)} streak`
                                                 : room.mode === 'duel' ? `${Number(player.score || 0)} pts`
                                                     : `${Number(player.score || 0)} points · ${Number(player.streak || 0)} streak`;
-                    const unit = { defense: 'base damage', sports: 'goals', shooter: 'kill pts', skyline: 'm', river: 'lbs', frenzy: 'lbs', fishing: 'lbs', market: 'cash', miner: 'crystals', duel: 'sec on hill' }[room.mode];
+                    const unit = { defense: 'base damage', sports: 'goals', shooter: 'kills', skyline: 'm', river: 'lbs', frenzy: 'lbs', fishing: 'lbs', market: 'cash', miner: 'crystals', duel: 'sec on hill' }[room.mode];
                     const valueLabel = room.mode === 'crypto' || room.mode === 'market' ? `$${Number(player.score || 0).toLocaleString()}` : `${Number(player.score || 0).toLocaleString()} ${unit || 'score'}`;
                     const profileBtn = `<button class="host-kick-btn" type="button" data-action="view-profile" data-id="${this.escapeHTML(player.id)}">Profile</button>`;
                     return `<li class="leaderboard-player${isSelf ? ' is-self' : ''}">${avatarFor(player)}<span class="leaderboard-name">${index + 1}. ${this.escapeHTML(player.nickname)} ${this.accountTagMarkup(player.username, player.tags)}${isSelf ? ' · you' : ''}</span><span class="leaderboard-stat"><strong>${this.escapeHTML(valueLabel)}</strong><small>${this.escapeHTML(progress)}</small></span>${profileBtn}${kick}</li>`;
@@ -9706,7 +9717,7 @@
                 skyline: 'Escape to Space', river: 'River Fishing', market: 'Package Delivery',
                 miner: 'Crystal Mining', duel: 'King of the Hill',
                 crypto: 'Crypto Trading', shooter: 'Arena Shooter', sports: 'Soccer', chess: 'Question Chess',
-                classic: 'Quiz Sprint', rush: 'Treasure Quiz', survival: 'Team Race'
+                classic: 'Brain Blitz', rush: 'Vault Raiders', quizlab: 'Signal Surge', quizrace: 'Brainwave Speedway', survival: 'Brainstorm Battle'
             };
             document.getElementById('multiplayer-scene-name').textContent = sceneNames[room.mode] || 'Live match';
             document.getElementById('multiplayer-scene-goal').textContent =
@@ -9718,8 +9729,10 @@
             document.getElementById('multiplayer-arena').classList.toggle('hidden', inLobby);
             if (inLobby) {
                 const info = {
-                    classic: ['Answer questions continuously. Each correct answer earns points; the highest score wins.', 'Choose an answer · Skip to move on'],
-                    rush: ['Answer questions for randomized points. Some correct answers attempt to steal 25% of a rival’s current points.', 'Choose an answer · Skip to move on'],
+                    classic: ['Answer questions continuously. Every fifth correct answer in a row earns double points; a wrong answer or skip resets your streak.', 'Choose an answer · Skip to move on'],
+                    rush: ['Correct answers earn points and a choice of treasure chests. Find bonus points, double your score, or choose a rival to raid for 25% of their points.', 'Answer · Choose a chest · Pick a rival when raiding'],
+                    quizlab: ['Answer correctly to amplify your signal, decode for guaranteed data, or risk an overload for four times the data. A failed overload resets your signal level but not your saved data.', 'Answer · Amplify, decode or overload'],
+                    quizrace: ['Answer questions to drive toward 1,000 m. Every fifth correct answer in a row is a double-distance boost. The first to finish wins, or the furthest driver wins at the time limit.', 'Answer · Build streaks · Race to the finish'],
                     survival: ['Players are shuffled into two teams. The first team to reach 20 correct answers wins; if time runs out, the higher team total wins. Joining locks at the start.', 'Choose an answer · Skip to move on'],
                     defense: ['Red vs blue: correct answers earn your own cash; kills pay nothing. Spend it to build or upgrade friendly towers and buy recurring enemies for rivals. Waves get stronger until a base falls.', 'WASD walk · Click build/select · Buy recurring enemies · Q/E earn your own cash'],
                     skyline: ['Climb rooftops, machinery and low-gravity Space. At narrow wall shafts, hold toward a wall and press Space, then steer toward the opposite wall and jump again. Blue arrows mark jump-through platforms. Falls can land on lower routes; R returns to your saved checkpoint.', 'A/D run · Space jump (twice) / wall jump · Shift dash · R checkpoint'],
@@ -9729,10 +9742,10 @@
                     duel: ['Hold the glowing hill alone to score. Charge Thunder Hammer by holding the hill or landing attacks.', 'A/D move · Space jump · S guard · E/click swing · R charged Special (12s cooldown) · Shift dodge · Q recharge'],
                     crypto: ['Trade six assets, react to market news and build mining rigs.', '1-6 pick · B buy · S sell'],
                     shooter: ['Eliminate other players to score. Solo runs without opponents use drones. Follow the edge arrows or minimap to find opponents.', 'WASD move · mouse aim · F/click fire · Space/E blast · Shift dash · Q reload'],
-                    chess: ['Answer correctly to earn one move. Either player can move when ready; while in check, only the checked player moves.', 'Q / Answer for a move · Tap or drag a piece to a highlighted square']
+                    chess: ['Move freely. A capture starts a question race; the stronger piece gets a one-second head start per material point of advantage. The winner keeps their piece, and kings cannot be removed.', 'Tap or drag to move · Answer first to win a capture battle']
                 }[room.mode] || ['Answer flashcard questions faster than everyone else.', 'Answer correctly to score points.'];
                 const { resource, multiplier } = this.questionRewardInfo(room.mode);
-                lobbyInfo.innerHTML = `<div class="lobby-mode"><strong>${this.escapeHTML(modeNames[room.mode] || 'Live game')}</strong><span>${this.escapeHTML(goalLabel)} · ${room.mode === 'chess' ? '1 move per correct answer' : room.mode === 'rush' ? `Random rewards based on ${Number(room.state?.question_reward) || 20} points` : `+${(Number(room.state?.question_reward) || 20) * multiplier} ${resource.toLowerCase()} per correct answer`}</span></div>
+                lobbyInfo.innerHTML = `<div class="lobby-mode"><strong>${this.escapeHTML(modeNames[room.mode] || 'Live game')}</strong><span>${this.escapeHTML(goalLabel)} · ${room.mode === 'chess' ? 'First correct answer wins each capture' : room.mode === 'rush' ? `Treasure based on ${Number(room.state?.question_reward) || 20} points` : room.mode === 'quizlab' ? `Base decode: ${Number(room.state?.question_reward) || 20} data` : `+${(Number(room.state?.question_reward) || 20) * multiplier} ${resource.toLowerCase()} per correct answer`}</span></div>
                     <p>${this.escapeHTML(info[0])}</p>
                     <p class="lobby-controls"><i class="fas fa-keyboard"></i> ${this.escapeHTML(info[1])}</p>
                     <p class="lobby-controls"><i class="fas fa-circle-question"></i> Answering questions powers you up. Press Q in game to open one.</p>`;
@@ -9746,7 +9759,7 @@
             feed.classList.toggle('feed-miss', Boolean(latest && !latest.last_correct));
             const startButton = document.getElementById('hosted-start-btn');
             const finishButton = document.getElementById('hosted-finish-btn');
-            startButton.classList.toggle('hidden', !isHost || room.status !== 'waiting');
+            startButton.classList.toggle('hidden', !isHost || room.status !== 'waiting' || Boolean(state.challenge_target));
             const validTeams = !teams || (Object.values(teams).includes(0) && Object.values(teams).includes(1));
             startButton.disabled = players.length < 2 || !validTeams || Boolean(this.hostedTeamsBusy);
             const shuffle = document.getElementById('hosted-shuffle-teams-btn');
@@ -9769,7 +9782,11 @@
             panel.classList.toggle('guest-view', !isHost);
 
             if (room.status === 'waiting') {
-                document.getElementById('hosted-room-status').textContent = isHost
+                document.getElementById('hosted-room-status').textContent = state.challenge_target
+                    ? state.challenge_declined ? 'Your bud declined the challenge. Leave this room to try again.'
+                        : Date.parse(state.challenge_expires_at) <= Date.now() ? 'The challenge expired. Leave this room to try again.'
+                            : 'Waiting for your bud to accept. The game starts automatically.'
+                    : isHost
                     ? (players.length < 2 ? `Share the room code. ${spectator ? 'At least two players' : 'At least one other player'} must join before starting.` : !validTeams ? 'Put at least one player on each team before starting.' : 'Host controls are ready. Remove a player or start when the lobby is set.')
                     : 'Waiting for the host to start the game.';
             } else if (room.status === 'finished') {
@@ -9778,7 +9795,7 @@
                     : 'Game over · final scores and multiplayer coin rewards are shown below.';
                 const rewards = state.coin_rewards || {};
                 document.getElementById('hosted-podium').classList.remove('hidden');
-                const podiumUnit = { defense: 'base damage', sports: 'goals', shooter: 'kill pts', skyline: 'm', river: 'lbs', frenzy: 'lbs', fishing: 'lbs', market: '', miner: 'crystals', duel: 'sec on hill', crypto: '', chess: 'chess pts' }[room.mode] ?? 'points';
+                const podiumUnit = { defense: 'base damage', sports: 'goals', shooter: 'kills', skyline: 'm', river: 'lbs', frenzy: 'lbs', fishing: 'lbs', market: '', miner: 'crystals', duel: 'sec on hill', crypto: '', chess: 'chess pts' }[room.mode] ?? 'points';
                 document.getElementById('hosted-podium').innerHTML = rankedPlayers.slice(0, 3).map((player, index) =>
                     `<div class="podium-place place-${index + 1}"><span class="podium-rank">0${index + 1}</span><strong>${avatarFor(player)} ${this.escapeHTML(player.nickname)} ${this.accountTagMarkup(player.username, player.tags)}</strong><small>${room.mode === 'crypto' || room.mode === 'market' ? '$' : ''}${Number(player.score || 0).toLocaleString()} ${podiumUnit} · +${Number(rewards[player.id] || 0)} coins <button class="host-kick-btn" type="button" data-action="view-profile" data-id="${this.escapeHTML(player.id)}">Profile</button></small></div>`
                 ).join('');
@@ -10069,15 +10086,17 @@
             const { mode, game, bots } = demo, me = game.me, now = performance.now();
             demo.clock += dt;
             const c = demo.clock;
-            if (['classic', 'rush', 'survival'].includes(mode)) {
+            if (['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(mode)) {
                 for (const bot of bots) {
                     bot.seen = now;
                     bot.ai.quizNext ??= 4 + bot.ai.rng() * 4;
                     if (c >= bot.ai.quizNext) {
                         if (bot.ai.rng() < .75) {
-                            bot.score += sessionReward();
+                            bot.ai.quizStreak = (bot.ai.quizStreak || 0) + 1;
+                            bot.score += sessionReward(bot);
+                            if (mode === 'quizrace') bot.score = Math.min(1000, bot.score);
                             bot.correct = (bot.correct || 0) + 1;
-                        }
+                        } else bot.ai.quizStreak = 0;
                         bot.ai.quizNext = c + 4 + bot.ai.rng() * 5;
                     }
                 }
@@ -10086,9 +10105,20 @@
             else if (mode === 'shooter') this.stepShooterBots(demo, dt);
             else if (mode === 'skyline') bots.forEach((bot, i) => this.stepSkylineBot(demo, bot, i, dt));
             else bots.forEach((bot, i) => this.stepAmbientBot(demo, bot, i, dt));
-            function sessionReward() {
+            function sessionReward(bot) {
                 const reward = demo.session.reward || 30;
-                return mode === 'rush' ? reward * [1, 2, 4][Math.floor(Math.random() * 3)] : reward;
+                if (mode === 'quizlab') {
+                    bot.ai.signalLevel ||= 1;
+                    const choice = bot.ai.rng();
+                    if (choice < .35 && bot.ai.signalLevel < 5) { bot.ai.signalLevel++; return 0; }
+                    if (choice < .8) return reward * bot.ai.signalLevel;
+                    if (bot.ai.rng() < .5) return reward * bot.ai.signalLevel * 4;
+                    bot.ai.signalLevel = 1;
+                    return 0;
+                }
+                if (['classic', 'quizrace'].includes(mode) && bot.ai.quizStreak % 5 === 0) return reward * 2;
+                return mode === 'rush' ? reward * [3, 5, 6][Math.floor(Math.random() * 3)]
+                    : reward;
             }
             for (const bot of bots) {
                 if (mode === 'skyline') {
@@ -10100,7 +10130,7 @@
                 } else if (mode === 'defense') {
                     bot.goal = bot.score = game.teamValue(game.teamOf(bot.id));
                 } else if (mode === 'shooter') {
-                    bot.goal = (bot.playerKills || 0) * 3;
+                    bot.goal = bot.playerKills || 0;
                 } else if (mode === 'market') {
                     bot.goal = bot.cash || 0;
                     bot.score = bot.goal;
@@ -10401,7 +10431,7 @@
                 skyline: 'Escape to Space', river: 'River Fishing', market: 'Package Delivery', miner: 'Crystal Mining',
                 duel: 'King of the Hill', shooter: 'Arena Shooter', defense: 'Team Tower Defense', chess: 'Question Chess',
                 crypto: 'Crypto Trading', fishing: 'Fishing Frenzy', hack: 'Crypto Hack', frenzy: 'Fishing Frenzy',
-                classic: 'Quiz Sprint', rush: 'Treasure Quiz', survival: 'Team Race', sports: 'Soccer'
+                classic: 'Brain Blitz', rush: 'Vault Raiders', quizlab: 'Signal Surge', quizrace: 'Brainwave Speedway', survival: 'Brainstorm Battle', sports: 'Soccer'
             };
             const key = String(mode || '');
             return names[key] || (key ? key[0].toUpperCase() + key.slice(1) : 'a game');
@@ -10513,7 +10543,7 @@
                 lists.friends.innerHTML = friends.length
                     ? friends.map(row => {
                         const { pill, join } = this.friendPresenceMarkup(presence.get(row.user_id), hosted.get(row.user_id));
-                        return person(row, `${join}<button type="button" class="secondary-btn" data-action="friend-view" data-id="${this.escapeHTML(row.user_id)}">Profile</button><button type="button" class="ghost-btn" data-action="friend-remove" ${attrs(row)}>Remove</button>`, pill);
+                        return person(row, `${join}<button type="button" class="secondary-btn" data-action="friend-challenge" data-id="${this.escapeHTML(row.user_id)}" data-name="${this.escapeHTML(row.username)}">Challenge</button><button type="button" class="secondary-btn" data-action="friend-view" data-id="${this.escapeHTML(row.user_id)}">Profile</button><button type="button" class="ghost-btn" data-action="friend-remove" ${attrs(row)}>Remove</button>`, pill);
                     }).join('')
                     : '<li class="empty-state">No buds yet. Send a request using a username above.</li>';
                 lists.incoming.innerHTML = data.incoming.length
@@ -10525,10 +10555,132 @@
                 const badge = document.getElementById('friend-nav-badge');
                 if (badge) { badge.textContent = String(data.incoming.length); badge.classList.toggle('hidden', !data.incoming.length); }
                 this.setFriendStatus('');
+                await this.loadFriendChallenges(userId);
             } catch (error) {
                 this.setFriendStatus(this.friendlyErrorMessage(error, 'Could not load your buds.'), true);
             } finally {
                 this.friendLoadBusy = false;
+            }
+        }
+
+        async loadFriendChallenges(userId) {
+            const list = document.getElementById('friend-challenges'), status = document.getElementById('friend-challenge-status');
+            if (!list || !status) return;
+            try {
+                const challenges = await window.StudBudCommunityGames.friendCall('studbud_list_bud_challenges');
+                if (window.StudBudCloud.user?.id !== userId || window.StudBudCloud.offlineMode) return;
+                list.innerHTML = challenges.length ? challenges.map(challenge => {
+                    const time = challenge.time_limit_seconds ? `${Math.round(challenge.time_limit_seconds / 60)} min` : 'No time limit';
+                    return `<li class="friend-row"><span class="friend-identity"><strong>${this.escapeHTML(challenge.username)}</strong><span>${this.escapeHTML(this.gameModeLabel(challenge.mode))} · ${this.escapeHTML(challenge.deck_title)} · ${time}</span></span><span class="friend-actions"><button type="button" class="primary-btn" data-action="challenge-accept" data-id="${this.escapeHTML(challenge.id)}">Accept</button><button type="button" class="ghost-btn" data-action="challenge-decline" data-id="${this.escapeHTML(challenge.id)}">Decline</button></span></li>`;
+                }).join('') : '<li class="empty-state">No game challenges right now.</li>';
+                status.textContent = '';
+            } catch (error) {
+                if (window.StudBudCloud.user?.id !== userId) return;
+                list.innerHTML = '';
+                status.textContent = `Could not load challenges. ${this.friendlyErrorMessage(error)}`;
+            }
+        }
+
+        openFriendChallenge(id, name, previous = document.activeElement) {
+            if (document.getElementById('friend-challenge-dialog')) return;
+            if (this.hostedGameRoom || this.practiceSession || this.arcadeSession) {
+                this.setFriendStatus('Leave your current game before challenging a bud.', true);
+                return;
+            }
+            const decks = (AppState.get('flashcards') || []).filter(deck => deck.cards?.some(card => String(card.front || '').trim() && String(card.back || '').trim()));
+            if (!decks.length) {
+                this.setFriendStatus('Add a flashcard set with a complete card before sending a challenge.', true);
+                return;
+            }
+            const modes = [...document.querySelectorAll('.multiplayer-mode[data-mode]')].map(button => ({
+                id: button.dataset.mode, name: button.querySelector('strong').textContent
+            }));
+            const dialog = document.createElement('dialog');
+            dialog.id = 'friend-challenge-dialog';
+            dialog.className = 'app-confirmation report-modal';
+            dialog.setAttribute('aria-labelledby', 'friend-challenge-title');
+            dialog.innerHTML = `<form><h2 id="friend-challenge-title">Challenge ${this.escapeHTML(name)}</h2>
+                <p>They can accept in Buds. The match starts automatically; no join code is needed.</p>
+                <label>Game<select name="mode">${modes.map(mode => `<option value="${this.escapeHTML(mode.id)}">${this.escapeHTML(mode.name)}</option>`).join('')}</select></label>
+                <label>Flashcard set<select name="deckId">${decks.map(deck => `<option value="${this.escapeHTML(deck.id)}">${this.escapeHTML(deck.title || 'Untitled set')}</option>`).join('')}</select></label>
+                <label data-challenge-time>Time limit (minutes)<input name="timeLimit" type="number" min="1" max="60" step="1" value="5" required></label>
+                <label data-challenge-reward>Reward setting<input name="questionReward" type="number" min="5" max="100" step="1" value="20" required></label>
+                <p class="settings-hint">Chess and Team Tower Defense have no time limit. Chess does not use a reward setting. Challenges expire after 10 minutes.</p>
+                <p class="report-status" role="status"></p><div class="admin-actions"><button class="primary-btn" type="submit">Send challenge</button><button class="secondary-btn" type="button" data-challenge-cancel>Cancel</button></div></form>`;
+            const form = dialog.firstElementChild;
+            let sending = false;
+            const close = () => {
+                if (sending) return;
+                dialog.close(); dialog.remove();
+                if (previous?.isConnected) previous.focus({ preventScroll: true });
+            };
+            const updateFields = () => {
+                const mode = form.elements.mode.value;
+                const timed = !['chess', 'defense'].includes(mode);
+                form.elements.timeLimit.disabled = !timed;
+                form.querySelector('[data-challenge-time]').classList.toggle('hidden', !timed);
+                form.elements.questionReward.disabled = mode === 'chess';
+                form.querySelector('[data-challenge-reward]').classList.toggle('hidden', mode === 'chess');
+            };
+            dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+            dialog.addEventListener('keydown', event => event.stopPropagation());
+            dialog.addEventListener('click', event => { if (event.target.closest('[data-challenge-cancel]')) close(); });
+            form.elements.mode.addEventListener('change', updateFields);
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (sending || !form.reportValidity()) return;
+                const status = form.querySelector('.report-status'), submit = form.querySelector('[type="submit"]');
+                sending = true; submit.disabled = true; status.textContent = 'Sending challenge…';
+                const userId = window.StudBudCloud.user?.id;
+                try {
+                    if (!userId || window.StudBudCloud.user.is_anonymous || window.StudBudCloud.offlineMode) throw new Error('Sign in and connect to challenge a bud.');
+                    if (this.hostedGameRoom || this.practiceSession || this.arcadeSession) throw new Error('Leave your current game first.');
+                    const deck = decks.find(item => item.id === form.elements.deckId.value);
+                    if (!deck) throw new Error('Choose a flashcard set.');
+                    const mode = form.elements.mode.value;
+                    const options = {
+                        time_limit_seconds: ['chess', 'defense'].includes(mode) ? 0 : Number(form.elements.timeLimit.value) * 60,
+                        question_reward: mode === 'chess' ? 1 : this.questionRewardValue(form.elements.questionReward.value),
+                        allow_late_join: false
+                    };
+                    let room;
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        try {
+                            room = await window.StudBudCommunityGames.createRoom(this.createRoomCode(), this.gameNickname(), deck, mode, options, id);
+                            break;
+                        } catch (error) {
+                            if (error.code !== '23505' || attempt === 2) throw error;
+                        }
+                    }
+                    if (window.StudBudCloud.user?.id !== userId) throw new Error('Your account changed. The challenge was sent, but its room was not opened.');
+                    sending = false; close();
+                    Router.navigate('multiplayer');
+                    this.openHostedGame(room);
+                } catch (error) {
+                    status.textContent = `Could not send challenge. ${this.friendlyErrorMessage(error)}`;
+                    sending = false; submit.disabled = false;
+                }
+            });
+            document.body.appendChild(dialog);
+            updateFields(); dialog.showModal(); form.elements.mode.focus();
+        }
+
+        async respondFriendChallenge(id, accept) {
+            if (this.respondingChallenge) return;
+            this.respondingChallenge = true;
+            const userId = window.StudBudCloud.user?.id;
+            try {
+                if (accept && (this.hostedGameRoom || this.practiceSession || this.arcadeSession)) throw new Error('Leave your current game before accepting a challenge.');
+                const room = await window.StudBudCommunityGames.respondBudChallenge(id, accept, accept ? this.gameNickname() : '');
+                if (window.StudBudCloud.user?.id !== userId) throw new Error('Your account changed while responding to the challenge.');
+                if (accept) {
+                    Router.navigate('multiplayer');
+                    this.openHostedGame(room);
+                } else await this.loadFriends();
+            } catch (error) {
+                this.setFriendStatus(this.friendlyErrorMessage(error, 'Could not respond to the challenge.'), true);
+            } finally {
+                this.respondingChallenge = false;
             }
         }
 
@@ -10700,7 +10852,7 @@
                 { route: 'study-discover', sel: '.community-heading', title: 'Discover sets and share with Buds', text: 'Search community sets, preview cards and add a copy to your library. Received Bud sets are here too. Sharing options can send a snapshot to one Bud or publish publicly; these are different audiences. Revoking a share cannot remove copies others already saved. Online features require a connection; sending and publishing require an account.' },
                 { route: 'exam-arcade', sel: '#exam-arcade-view .view-header', title: 'Practice tests and drills', text: 'Pick a set for quizzes, drills or a practice test. Choose available question and answer options, review feedback and practice missed material. These practice results stay private and do not become real class grades.' },
                 { route: 'multiplayer', sel: '.multiplayer-tabs', title: 'Play solo, host or join', text: 'Choose a flashcard set and a question game or action game. Before team games start, hosts can shuffle players or assign teams manually. Hosted rooms show the join code and player list; hosts can remove players, or choose Host screen to spectate and see the leaderboard. Singleplayer can add computer players. Correct answers earn points or refill resources. Fishing haul is measured in lbs. In-game Settings can show or hide touchscreen controls. Guests can join from the sign-in page.' },
-                { route: 'friends', sel: '#friend-add-form', title: 'Connect with Buds', text: 'Use a username to send a Bud request, accept incoming requests or manage your Bud list. View shared profiles and send saved set snapshots through sharing options. Buds require an account and a connection; private course lists and grades are not published to find friends.' },
+                { route: 'friends', sel: '#friend-add-form', title: 'Connect with Buds', text: 'Send and accept Bud requests, view profiles, share saved sets, or challenge a Bud to a game. Choose the game and settings; accepting starts the match without a code. Buds require an account and a connection; private course lists and grades are not published to find friends.' },
                 { route: this.classrooms?.available() ? 'classes' : 'gpa', sel: '#workspace-tabs', title: 'Classrooms and school community', text: 'At supported schools, signed-in students join teacher classrooms explicitly by code, then use class resources, shared sets and discussions. Teachers manage their own classes and resources, not students’ private schoolwork. Schoolmate discovery is optional; saving a private class never enrolls you in a classroom.' },
                 { route: 'leaderboard', sel: '.leaderboard-habit-card', title: 'Study streaks and leaderboards', text: 'Five minutes of study keeps your daily streak. Review daily, weekly, monthly or all-time study-time rankings when online. Optional public study statistics are separate from private grades; choose your sharing preferences in Profile.' },
                 { route: 'profile', sel: '#profile-view .shop-top', title: 'Your profile and privacy choices', text: 'With an account, edit your username and optional public details, preview your public profile and choose which study statistics to share. Leave optional details blank if you prefer. School discovery is a separate choice. Your grades and private study records do not become public profile details.' },
@@ -11865,9 +12017,6 @@
                     document.getElementById('host-game-mode').value = this.selectedMultiplayerMode;
                     this.livePreviews?.delete(document.getElementById('multiplayer-game-canvas'));
                     this.updateMultiplayerModeSetup(this.selectedMultiplayerMode);
-                    document.querySelectorAll('.multiplayer-mode').forEach(button =>
-                        button.classList.toggle('selected', button === target)
-                    );
                     this.scrollToMultiplayerSettings();
                 } else if (target.matches('[data-multiplayer-tab]')) {
                     this.setMultiplayerScreen(target.dataset.multiplayerTab);
@@ -12105,6 +12254,10 @@
                     }
                 } else if (action === 'friend-join-game') {
                     await this.joinFriendGame(target.dataset.code);
+                } else if (action === 'friend-challenge') {
+                    this.openFriendChallenge(target.dataset.id, target.dataset.name, target);
+                } else if (action === 'challenge-accept' || action === 'challenge-decline') {
+                    await this.respondFriendChallenge(target.dataset.id, action === 'challenge-accept');
                 } else if (action === 'friend-view') {
                     await this.showFriendProfile(target.dataset.id);
                 } else if (action === 'friend-profile-close') {

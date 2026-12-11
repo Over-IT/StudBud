@@ -141,6 +141,34 @@ async function run() {
     assert.deepEqual(order, [...order].sort((a, b) => a - b), 'active buds are listed first');
     delete cloud.getFriendPresence;
 
+    games.friendCall = async fn => {
+        assert.equal(fn, 'studbud_list_bud_challenges');
+        return [{ id: 'challenge-1', username: '<Bud>', mode: 'quizrace', deck_title: 'Math <tag>', time_limit_seconds: 300 }];
+    };
+    await app.loadFriendChallenges('host');
+    assert.match(node('friend-challenges').innerHTML, /&lt;Bud&gt;.*Brainwave Speedway.*Math &lt;tag&gt;.*5 min/);
+    assert.match(node('friend-challenges').innerHTML, /data-action="challenge-accept"/);
+    assert.doesNotMatch(node('friend-challenges').innerHTML, /room.code|ABCDEF/, 'challenge invitations do not require a code');
+    let response;
+    games.respondBudChallenge = async (...args) => { response = args; return { ...room([host, bud]), status: 'playing' }; };
+    await app.respondFriendChallenge('challenge-1', true);
+    assert.deepEqual(response, ['challenge-1', true, 'Tester']);
+    assert.equal(opened.status, 'playing', 'acceptance opens the started match');
+    assert.equal(routes.at(-1), 'multiplayer');
+    app.hostedGameRoom = room([host]);
+    response = null;
+    await app.respondFriendChallenge('challenge-1', true);
+    assert.equal(response, null, 'a challenge cannot interrupt another game');
+    assert.match(node('friend-status').textContent, /Leave your current game/);
+    app.hostedGameRoom = null;
+    const oldLoadFriends = app.loadFriends;
+    let refreshed = false;
+    app.loadFriends = async () => { refreshed = true; };
+    await app.respondFriendChallenge('challenge-1', false);
+    assert.deepEqual(response, ['challenge-1', false, '']);
+    assert.ok(refreshed, 'declining refreshes the challenge list');
+    app.loadFriends = oldLoadFriends;
+
     const pings = [];
     cloud.pingPresence = async activity => { pings.push(activity); };
     app.lastPresencePing = 0;
@@ -234,6 +262,9 @@ async function run() {
     assert.deepEqual(JSON.parse(JSON.stringify(rpcCalls)), [['studbud_extend_game_room', { p_code: 'ABCDEF', p_minutes: 3 }]]);
     for (const minutes of [0, -1, 1.5, NaN, 61]) await assert.rejects(api.extendRoom('ABCDEF', minutes), /whole number/);
     assert.equal(rpcCalls.length, 1, 'invalid extensions never reach the server');
+    const challengeSql = source('supabase-setup.sql');
+    assert.match(challengeSql, /challenge_target[\s\S]*?This challenge is private/);
+    assert.match(challengeSql, /studbud_respond_bud_challenge[\s\S]*?studbud_join_game_room\(v_room\.room_code, p_nickname\)[\s\S]*?studbud_start_game_room\(v_room\.room_code\)/);
     const handlers = {};
     let removed = 0, tracked = 0, updates = 0, status;
     const channel = { on(event, filter, fn) { handlers[event] = fn; return this; },

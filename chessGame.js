@@ -3,6 +3,7 @@
     const A = window.StudBudArcade;
     const NAMES = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
     const VALUES = { k: 0, q: 9, r: 5, b: 3, n: 3, p: 1 };
+    const DUEL_VALUES = { ...VALUES, k: 4 };
     // Original silhouettes shared by the SVG board, drag ghost and canvas previews.
     const SHAPES = {
         p: ['M40 18a8 8 0 1 1-16 0 8 8 0 1 1 16 0Z', 'M27 26h10c-1 8 0 13 6 19H21c6-6 7-11 6-19Z'],
@@ -125,7 +126,15 @@
                 && Array.isArray(state.capturePoints) && state.capturePoints.length === 2 && state.capturePoints.every(value => Number.isInteger(value) && value >= 0 && value <= 999)
                 && (state.castling === undefined || (Array.isArray(state.castling) && state.castling.length === 4 && state.castling.every(value => typeof value === 'boolean')))
                 && (state.enPassant === undefined || (Number.isInteger(state.enPassant) && state.enPassant >= -1 && state.enPassant < 64))
-                && [-2, -1, 0, 1].includes(state.winner);
+                && [-2, -1, 0, 1].includes(state.winner)
+                && (state.battle == null || (Number.isInteger(state.battle.id) && state.battle.id >= 0
+                    && Number.isInteger(state.battle.from) && state.battle.from >= 0 && state.battle.from < 64
+                    && Number.isInteger(state.battle.to) && state.battle.to >= 0 && state.battle.to < 64
+                    && [0, 1].includes(state.battle.attacker) && Number.isFinite(state.battle.startAt)
+                    && Array.isArray(state.battle.delays) && state.battle.delays.length === 2
+                    && state.battle.delays.every(value => Number.isInteger(value) && value >= 0 && value <= 8000)
+                    && Array.isArray(state.battle.attempts) && state.battle.attempts.length === 2
+                    && state.battle.attempts.every(value => Number.isInteger(value) && value >= 0)));
         }
     };
 
@@ -150,24 +159,21 @@
             if (!s.preview) this.buildBoard();
             this.updateScore();
         }
-        hint() { return 'Q: answer for one move · Drag or select a piece · Checkmate wins'; }
-        touchHint() { return 'Answer for one move · Drag or tap a piece · Escape check before play resumes'; }
+        hint() { return 'Move freely · Captures trigger a question race · Stronger pieces get a head start · Checkmate wins'; }
+        touchHint() { return 'Drag or tap a piece · Captures trigger a question race'; }
         touchLayout() { return { stick: false, buttons: [] }; }
         resourceNotice() {
-            const notice = this.moveNotice ||= { label: 'Moves', value: 0 };
-            notice.value = this.state.credits[this.side] || 0;
-            return this.state.winner === -1 ? notice : null;
+            return null;
         }
         resourceWarningThreshold() { return 0; }
-        goalText() { return this.state.winner === -2 ? 'Draw' : this.state.winner >= 0 ? 'Checkmate' : `${this.state.credits[this.side] || 0} move ready · ${this.side === 0 ? 'White' : 'Black'}`; }
+        goalText() { return this.state.winner === -2 ? 'Draw' : this.state.winner >= 0 ? 'Checkmate' : this.state.battle ? 'Capture question race!' : `${this.side === 0 ? 'White' : 'Black'} · Move freely`; }
         rankMetric(row) { return this.state.winner === -2 ? 0 : this.state.winner >= 0 && row.id === this.players[this.state.winner] ? 1000000 : row.g; }
         buildBoard() {
             const panel = document.createElement('section');
             panel.className = 'chess-panel';
             this.s.overlay.classList.toggle('mpg-chess', true);
             panel.innerHTML = `<p class="chess-status" role="status"></p><div class="chess-board" role="group" aria-label="Chess board"></div>
-                <button type="button" class="primary-btn chess-question">Answer for a move</button>
-                <p class="chess-rules">Answer correctly to earn one move. Either player can move when ready; while in check, only the checked player moves.</p>`;
+                <p class="chess-rules">Move freely. Captures start a question race: the stronger piece gets a 1-second head start per point of material advantage. The winner keeps their piece; kings cannot be removed.</p>`;
             this.panel = panel;
             this.boardElement = panel.querySelector('.chess-board');
             this.statusElement = panel.querySelector('.chess-status');
@@ -182,7 +188,6 @@
                 if (event.detail > 0 && performance.now() < (this.ignoreClickUntil || 0)) return;
                 const square = event.target.closest('[data-square]');
                 if (square) this.selectSquare(Number(square.dataset.square));
-                else if (event.target.closest('.chess-question')) this.recharge();
             });
             panel.addEventListener('pointerdown', event => this.startDrag(event));
             panel.addEventListener('pointermove', event => this.moveDrag(event));
@@ -195,7 +200,7 @@
         renderBoard() {
             if (!this.panel) return;
             const state = this.state;
-            const ready = state.credits[this.side] === 1 && !this.pending && !this.s.over;
+            const ready = !state.battle && !this.pending && !this.s.over && !this.s.spectator;
             const previous = this.renderedBoard;
             const changed = previous ? [...state.board].map((piece, at) => piece !== previous[at] ? at : -1).filter(at => at >= 0) : [];
             if (changed.length) this.lastMove = changed;
@@ -228,17 +233,16 @@
             }
             this.renderedBoard = state.board;
             this.statusElement.textContent = state.winner === -2 ? 'Draw: no legal moves or only kings remain.' : state.winner >= 0 ? `${state.winner === 0 ? 'White' : 'Black'} wins by checkmate!`
+                : state.battle ? `Capture battle · first correct answer wins.${this.side >= 0 ? ` Your delay: ${(state.battle.delays[this.side] / 1000).toFixed(2)}s; opponent: ${(state.battle.delays[1 - this.side] / 1000).toFixed(2)}s.` : ''}`
                 : this.pending ? 'Waiting for the host to confirm…'
-                    : Rules.inCheck(state.board, this.side) ? `${this.side === 0 ? 'White' : 'Black'} is in check. ${ready ? 'Move to a safe square, block or capture the attacker.' : 'Answer for a move to escape.'}`
-                        : Rules.inCheck(state.board, 1 - this.side) ? 'Opponent in check. Wait for their escape; you may prepare a move credit.'
-                    : `${this.side === 0 ? 'White' : 'Black'} · ${ready ? 'Move ready: drag a piece or select its destination' : 'Answer a question to earn your next move'}`;
-            this.panel.querySelector('.chess-question').disabled = ready || Boolean(this.pending) || state.winner !== -1 || this.s.over;
+                    : Rules.inCheck(state.board, this.side) ? `${this.side === 0 ? 'White' : 'Black'} is in check. Move to a safe square, block or capture the attacker.`
+                        : Rules.inCheck(state.board, 1 - this.side) ? 'Opponent in check. Wait for their escape.'
+                    : `${this.side === 0 ? 'White' : 'Black'} · Drag a piece or select its destination`;
             if (this.s.spectator) {
-                this.statusElement.textContent = state.winner === -1 ? 'Host view · White vs Black · answer-powered moves' : this.statusElement.textContent;
-                this.panel.querySelector('.chess-question').disabled = true;
+                this.statusElement.textContent = state.winner === -1 ? state.battle ? 'Host view · capture question race' : 'Host view · White vs Black' : this.statusElement.textContent;
             }
         }
-        canMove() { return !this.s.spectator && Boolean(this.state.credits[this.side]) && !Rules.inCheck(this.state.board, 1 - this.side) && !this.pending && !this.s.question && !this.s.paused && !this.s.over && this.s.countdown <= 0 && this.state.winner === -1; }
+        canMove() { return !this.s.spectator && !this.state.battle && !Rules.inCheck(this.state.board, 1 - this.side) && !this.pending && !this.s.question && !this.s.paused && !this.s.over && this.s.countdown <= 0 && this.state.winner === -1; }
         startDrag(event) {
             const square = event.target.closest('[data-square]');
             if (!square || event.button !== 0 || this.drag || !this.canMove()) return;
@@ -276,7 +280,7 @@
                 if (this.canMove() && drag.revision === this.state.revision && Rules.legal(this.state.board, drag.from, to, this.side, this.state)) {
                     this.request({ kind: 'move', from: drag.from, to, revision: drag.revision });
                     this.selected = -1;
-                } else this.s.toast('That move is unavailable. Your move credit was kept.', '#fbbf24');
+                } else this.s.toast('That move is unavailable.', '#fbbf24');
             }
             this.cancelDrag();
             this.renderBoard();
@@ -292,8 +296,7 @@
         }
         selectSquare(at) {
             if (this.s.question || this.s.paused || this.s.over || this.s.countdown > 0 || this.state.winner !== -1) return;
-            if (!this.state.credits[this.side]) { this.recharge(); return; }
-            if (this.pending) return;
+            if (!this.canMove()) return;
             if (Rules.side(this.state.board[at]) === this.side) this.selected = at;
             else if (this.selected >= 0) {
                 if (!Rules.legal(this.state.board, this.selected, at, this.side, this.state)) { this.s.toast('That move is unavailable. Escape check or wait for your opponent to escape.', '#fbbf24'); return; }
@@ -301,16 +304,6 @@
                 this.selected = -1;
             }
             this.renderBoard();
-        }
-        recharge() {
-            if (this.s.preview || this.s.question || this.s.paused || this.s.over || this.s.countdown > 0 || this.pending || this.state.winner !== -1) return;
-            if (this.state.credits[this.side]) { this.s.toast('Use your ready move before answering again.', '#fbbf24'); return; }
-            this.s.ask(correct => {
-                if (correct) {
-                    const answer = this.s.questionHistory[this.s.questionHistory.length - 1];
-                    this.request({ kind: 'answer', cardIndex: this.s.lastCardIndex, answer: answer.chosen });
-                }
-            }, 'Correct answer: one chess move', true);
         }
         request(request) {
             if (this.s.spectator) return;
@@ -324,26 +317,86 @@
                 this.s.sendState();
             }
         }
+        now() { return !this.s.practice && this.s.api?.serverNow ? this.s.api.serverNow() : Date.now(); }
+        battleCard(battle, side) { return (battle.id + battle.attempts[side]) % this.s.cards.length; }
+        startBattle(from, to, side, next) {
+            const attacker = DUEL_VALUES[this.state.board[from].toLowerCase()];
+            const defender = DUEL_VALUES[next.captured.toLowerCase()];
+            const advantage = Math.abs(attacker - defender) * 1000;
+            const delays = [0, 0];
+            if (attacker > defender) delays[1 - side] = advantage;
+            else if (defender > attacker) delays[side] = advantage;
+            this.state.battle = { id: this.state.serial + 1, from, to, attacker: side, startAt: Math.ceil(this.now()) + 1500, delays, attempts: [0, 0] };
+        }
+        resolveBattle(winner) {
+            const battle = this.state.battle, attacker = battle.attacker;
+            if (winner === attacker) {
+                const next = Rules.move(this.state.board, battle.from, battle.to, attacker, this.state);
+                if (!next || next.captured === '.') throw new Error('The capture battle no longer matches the board.');
+                this.state.board = next.board;
+                this.state.castling = next.castling;
+                this.state.enPassant = next.enPassant;
+                this.state.capturePoints[attacker] += VALUES[next.captured.toLowerCase()] || 0;
+                this.lastMove = [battle.from, battle.to];
+            } else {
+                const piece = this.state.board[battle.from];
+                if (piece.toLowerCase() !== 'k') {
+                    const cells = this.state.board.split('');
+                    cells[battle.from] = '.';
+                    this.state.board = cells.join('');
+                    this.state.capturePoints[winner] += VALUES[piece.toLowerCase()] || 0;
+                    const rookHome = [63, 56, 7, 0].indexOf(battle.from);
+                    if (rookHome >= 0) this.state.castling[rookHome] = false;
+                }
+                this.state.enPassant = -1;
+            }
+            this.state.battle = null;
+            this.state.revision++;
+            const threatened = 1 - winner;
+            if (!Rules.hasMove(this.state.board, threatened, this.state)) this.state.winner = Rules.inCheck(this.state.board, threatened) ? winner : -2;
+            else if ([...this.state.board].every(piece => piece === '.' || piece.toLowerCase() === 'k')) this.state.winner = -2;
+        }
+        openBattleQuestion() {
+            const battle = this.state.battle, s = this.s;
+            if (!battle || this.side < 0 || s.spectator || s.preview || s.question || this.pending || !s.cards.length
+                || this.now() < battle.startAt + battle.delays[this.side]) return;
+            const side = this.side, id = battle.id, attempt = battle.attempts[side];
+            const cardIndex = this.battleCard(battle, side);
+            const opponent = s.roster.get(this.players[1 - side])?.nickname || 'opponent';
+            const opened = s.ask(() => {}, 'First correct answer wins the capture battle.', true, {
+                cardIndex, seed: id + attempt, duel: opponent,
+                onAnswer: () => {
+                    const answer = s.questionHistory[s.questionHistory.length - 1];
+                    this.request({ kind: 'battle-answer', battle: id, attempt, cardIndex, answer: answer.chosen });
+                }
+            });
+            if (opened) this.openBattleId = id;
+        }
         handleRequest(request, userId) {
             const side = this.players.indexOf(userId);
             if (!this.authority || side < 0 || !request || this.state.winner !== -1 || request.seq !== this.state.ack[side] + 1) return;
-            if (request.kind === 'answer' && !this.s.cards.length) return;
+            if (request.kind === 'battle-answer' && !this.s.cards.length) return;
             let error = '';
-            if (request.kind === 'answer') {
-                const card = Number.isInteger(request.cardIndex) ? this.s.cards[request.cardIndex] : null;
-                if (!card || window.FlashcardTools.answerKey(request.answer) !== window.FlashcardTools.answerKey(card.back)) error = 'The answer did not earn a move.';
-                else this.state.credits[side] = 1;
+            if (request.kind === 'battle-answer') {
+                const battle = this.state.battle;
+                if (!battle || request.battle !== battle.id || request.attempt !== battle.attempts[side]
+                    || request.cardIndex !== this.battleCard(battle, side)) error = 'The capture battle has changed.';
+                else if (this.now() < battle.startAt + battle.delays[side]) error = 'Your piece has not entered the battle yet.';
+                else {
+                    const card = this.s.cards[request.cardIndex];
+                    if (window.FlashcardTools.answerKey(request.answer) === window.FlashcardTools.answerKey(card.back)) this.resolveBattle(side);
+                    else battle.attempts[side]++;
+                }
             } else if (request.kind === 'move') {
-                const next = request.revision === this.state.revision && this.state.credits[side] === 1
+                const next = !this.state.battle && request.revision === this.state.revision
                     ? Rules.move(this.state.board, request.from, request.to, side, this.state) : null;
-                if (!next) error = 'The board changed or that move is invalid. Your move credit was kept; choose again.';
+                if (!next) error = 'The board changed or that move is invalid. Choose again.';
+                else if (next.captured !== '.') this.startBattle(request.from, request.to, side, next);
                 else {
                     this.state.board = next.board;
                     this.state.castling = next.castling;
                     this.state.enPassant = next.enPassant;
-                    this.state.capturePoints[side] += VALUES[next.captured.toLowerCase()] || 0;
                     this.lastMove = [request.from, request.to];
-                    this.state.credits[side] = 0;
                     this.state.revision++;
                     if (!Rules.hasMove(this.state.board, 1 - side, this.state)) this.state.winner = Rules.inCheck(this.state.board, 1 - side) ? side : -2;
                     else if ([...this.state.board].every(piece => piece === '.' || piece.toLowerCase() === 'k')) this.state.winner = -2;
@@ -353,6 +406,7 @@
             this.state.errors[side] = error;
             this.state.serial++;
             if (error && userId === this.s.user.id) this.s.toast(error, '#fbbf24');
+            this.syncBattleQuestion();
             this.updateScore();
             this.renderBoard();
             if (!this.s.practice && !this.s.preview) {
@@ -365,12 +419,19 @@
             }
         }
         net() { return { x: 0, y: 0, ex: this.authority ? { chess: this.state } : { chessRequest: this.pending } }; }
+        syncBattleQuestion() {
+            if (this.openBattleId && this.state.battle?.id !== this.openBattleId) {
+                this.openBattleId = null;
+                if (this.s.question?.duel) this.s.closeQuestion(true);
+            }
+        }
         onState(ex, from) {
             if (this.authority) { if (ex?.chessRequest) this.handleRequest(ex.chessRequest, from.id); return; }
             const state = ex?.chess;
             if (from.id !== this.s.room.host_id || !Rules.validState(state) || state.serial < this.state.serial) return;
             if (state.serial === this.state.serial && !this.pending) return;
             this.state = JSON.parse(JSON.stringify(state));
+            this.syncBattleQuestion();
             this.cancelDrag();
             this.selected = -1;
             if (this.pending && state.ack[this.side] >= this.pending.seq) {
@@ -401,8 +462,17 @@
                 this.pendingWarned = true;
                 this.s.toast('Waiting for the chess host. Reconnecting will retry this request without spending another move.', '#fbbf24');
             }
-            if (this.s.pressed('KeyQ')) this.recharge();
+            this.openBattleQuestion();
             if (this.s.practice || this.s.preview) {
+                if (this.state.battle) {
+                    const battle = this.state.battle, opponent = 1 - Math.max(0, this.side);
+                    if (!this.s.preview && this.s.cards.length && this.now() >= battle.startAt + battle.delays[opponent] + 2500) {
+                        const cardIndex = this.battleCard(battle, opponent);
+                        this.handleRequest({ kind: 'battle-answer', battle: battle.id, attempt: battle.attempts[opponent],
+                            cardIndex, answer: this.s.cards[cardIndex].back, seq: this.state.ack[opponent] + 1 }, this.players[opponent]);
+                    }
+                    return;
+                }
                 this.botClock += dt;
                 const opponent = 1 - Math.max(0, this.side);
                 if (this.botClock >= 6) {
@@ -415,7 +485,6 @@
                     if (moves.length) {
                         const best = moves.filter(move => move.value === moves[0].value);
                         const move = best[Math.floor(Math.random() * best.length)];
-                        this.state.credits[opponent] = 1;
                         this.handleRequest({ kind: 'move', ...move, revision: this.state.revision, seq: this.state.ack[opponent] + 1 }, this.players[opponent]);
                     }
                 }

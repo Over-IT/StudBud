@@ -62,23 +62,28 @@ function spectator() {
         assert.equal(sprint.score, 0, 'skipped answers award no points');
         sprint.t = 2; sprint.game.update(); sprint.callback(true);
         assert.equal(sprint.score, 20, 'correct answers award fixed points');
+        for (let i = 0; i < 4; i++) sprint.game.reward();
+        assert.equal(sprint.score, 120, 'every fifth correct answer in a streak earns double');
 
         const attacker = make('a', 'rush'), victim = make('b', 'rush');
         attacker.remotes.set('b', { id: 'b' });
         victim.score = 100;
-        const random = sandbox.Math.random;
-        const treasure = make('a', 'rush');
-        try {
-            for (const [roll, expected] of [[0, 20], [.5, 60], [.9, 140]]) {
-                sandbox.Math.random = () => roll;
-                treasure.game.reward();
-                assert.equal(treasure.score, expected, 'treasure rewards use the 1x, 2x, and 4x tiers');
-            }
-        } finally { sandbox.Math.random = random; }
-        sandbox.Math.random = () => 0;
-        try {
+        const button = { focus: noop };
+        const options = { appendChild: noop, querySelector: () => button };
+        const panel = { innerHTML: '', classList: { add: noop, remove: noop }, querySelector: selector => selector === '.mpg-reward-options' ? options : selector === 'p' ? {} : button };
+        const box = { classList: { add: noop, remove: noop }, querySelector: () => panel };
+        attacker.overlay = { querySelector: selector => selector === '.mpg-question' ? box : panel };
+        sandbox.document.createElement = () => ({ dataset: {} });
+        {
             attacker.game.reward();
             assert.equal(attacker.score, 20);
+            attacker.game.offerReward();
+            attacker.game.choices = ['steal'];
+            attacker.game.chooseReward(0);
+            attacker.game.chooseTarget('b');
+            attacker.game.chooseTarget('b');
+            assert.equal(attacker.game.pending.size, 1, 'a raid can only be sent once');
+            attacker.game.closeReward();
             attacker.game.update();
             const request = attacker.outbox[0];
             victim.game.onEvent(request, { id: 'a' });
@@ -87,10 +92,45 @@ function spectator() {
             attacker.game.onEvent(victim.outbox[0], { id: 'b' });
             attacker.game.onEvent(victim.outbox[1], { id: 'b' });
             assert.equal(attacker.score, 45, 'duplicate confirmations credit only once');
-            attacker.game.reward();
+            attacker.game.offerReward();
+            attacker.game.choices = ['steal'];
+            attacker.game.chooseReward(0);
+            attacker.game.chooseTarget('b');
+            attacker.game.closeReward();
             attacker.t = 20; attacker.game.update();
             assert.equal(attacker.game.pending.size, 0, 'unconfirmed requests expire without credit');
+        }
+        const lab = make('a', 'quizlab');
+        lab.overlay = attacker.overlay;
+        lab.game.reward();
+        assert.equal(lab.score, 0, 'Signal Surge requires a decision after a correct answer');
+        lab.game.offerReward(); lab.game.chooseReward(0);
+        assert.equal(lab.game.signalLevel, 2, 'amplify upgrades the signal');
+        lab.game.chooseReward(1);
+        assert.equal(lab.score, 0, 'one answer cannot buy multiple actions');
+        lab.game.closeReward();
+        lab.game.offerReward(); lab.game.chooseReward(1);
+        assert.equal(lab.score, 40, 'decode earns base data times the signal level');
+        lab.game.closeReward();
+        const random = sandbox.Math.random;
+        try {
+            sandbox.Math.random = () => 0;
+            lab.game.offerReward(); lab.game.chooseReward(2);
+            assert.equal(lab.score, 200, 'a successful overload earns four times the decode value');
+            lab.game.closeReward();
+            sandbox.Math.random = () => .9;
+            lab.game.offerReward(); lab.game.chooseReward(2);
+            assert.equal(lab.score, 200, 'failed overload preserves earned data');
+            assert.equal(lab.game.signalLevel, 1, 'failed overload resets the signal');
+            lab.game.closeReward();
         } finally { sandbox.Math.random = random; }
+        const race = make('a', 'quizrace');
+        race.score = 980;
+        race.game.reward();
+        assert.equal(race.score, 1000, 'race distance stops at the finish line');
+        race.game.update();
+        assert.equal(race.game.finished, true, 'the first driver at 1,000 m finishes the race');
+        assert.equal(P.valueText.call({ game: race.game }, { s: 1000 }), '1,000 m');
 
         const host = make('a', 'survival'), player = make('b', 'survival');
         assert.deepEqual({ ...host.game.teams }, { ...player.game.teams }, 'all clients shuffle the same starting roster');
@@ -411,9 +451,9 @@ function spectator() {
                     sandbox.window.FlashcardTools = { answerKey: value => String(value).toLowerCase() };
                     s.cards = [{ front: 'One plus one', back: '2' }];
                     s.api.saveChessState = async () => { saved++; };
-                    s.game.handleRequest({ kind: 'answer', cardIndex: 0, answer: '2', seq: 1 }, 'a');
+                    s.game.handleRequest({ kind: 'move', from: 52, to: 36, revision: 0, seq: 1 }, 'a');
                     await s.game.persistPromise;
-                    assert.equal(s.game.state.credits[0], 1, 'spectator host processes participant chess answer requests');
+                    assert.equal(s.game.state.board[36], 'P', 'spectator host processes participant chess moves');
                     assert.equal(saved, 1, 'spectator host persists the authoritative chess board');
                     assert.equal(s.game.side, -1, 'authority does not occupy either chess seat');
                 }

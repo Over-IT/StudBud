@@ -475,7 +475,7 @@ create table if not exists public.studbud_game_rooms (
         jsonb_typeof(cards) = 'array'
         and jsonb_array_length(cards) >= 1
     ),
-    mode text not null check (mode in ('classic', 'rush', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'sports', 'fishing', 'hack', 'chess', 'defense')),
+    mode text not null check (mode in ('classic', 'rush', 'quizlab', 'quizrace', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'sports', 'fishing', 'hack', 'chess', 'defense')),
     status text not null default 'waiting' check (status in ('waiting', 'playing', 'finished')),
     state jsonb not null default '{"players":[],"question_index":-1,"question":null}'::jsonb,
     goal_type text not null default 'points',
@@ -502,7 +502,7 @@ alter table public.studbud_game_rooms
 alter table public.studbud_game_rooms drop constraint if exists studbud_game_rooms_mode_check;
 alter table public.studbud_game_rooms
     add constraint studbud_game_rooms_mode_check
-    check (mode in ('classic', 'rush', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'sports', 'fishing', 'hack', 'chess', 'defense'));
+    check (mode in ('classic', 'rush', 'quizlab', 'quizrace', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'sports', 'fishing', 'hack', 'chess', 'defense'));
 alter table public.studbud_game_rooms drop constraint if exists studbud_game_rooms_goal_type_check;
 alter table public.studbud_game_rooms
     add constraint studbud_game_rooms_goal_type_check check (goal_type in ('points', 'time'));
@@ -1408,7 +1408,7 @@ begin
         raise exception 'Nickname must be 2–20 letters, numbers, spaces, underscores, or hyphens.';
     end if;
     if public.studbud_name_is_blocked(v_nickname) then raise exception 'Nickname contains inappropriate language. Please choose a different name.'; end if;
-    if coalesce(p_mode, '') not in ('classic', 'rush', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'fishing', 'hack', 'chess', 'defense') then raise exception 'Choose a valid game mode.'; end if;
+    if coalesce(p_mode, '') not in ('classic', 'rush', 'quizlab', 'quizrace', 'survival', 'skyline', 'river', 'market', 'miner', 'duel', 'crypto', 'shooter', 'fishing', 'hack', 'chess', 'defense') then raise exception 'Choose a valid game mode.'; end if;
     if v_goal_type not in ('points', 'time') then raise exception 'Choose a valid match goal.'; end if;
     if p_mode = 'chess' then v_goal_type := 'points'; v_time_limit := 0; v_reward := 1; end if;
     if p_mode = 'defense' then v_goal_type := 'points'; v_time_limit := 0; end if;
@@ -1517,6 +1517,10 @@ begin
     where room_code = upper(btrim(p_code)) and expires_at > now()
     for update;
     if not found then raise exception 'Room not found or expired. Check the code and try again.'; end if;
+    if v_room.state ->> 'challenge_target' is not null
+        and v_user_id::text not in (v_room.host_id::text, v_room.state ->> 'challenge_target') then
+        raise exception 'This challenge is private.';
+    end if;
     if v_room.status = 'finished' or (v_room.status = 'playing' and v_room.goal_type = 'time'
         and v_room.started_at + make_interval(secs => v_room.time_limit_seconds) <= now()) then
         raise exception 'This game has finished.';
@@ -1694,7 +1698,11 @@ begin
     from public.studbud_game_rooms
     where room_code = upper(btrim(p_code)) and expires_at > now()
     for update;
-    if not found or v_room.host_id is distinct from auth.uid() then raise exception 'Only the host can start this game.'; end if;
+    if not found or auth.uid() is null or (v_room.host_id is distinct from auth.uid()
+        and ((v_room.state ->> 'challenge_target') is distinct from auth.uid()::text
+            or coalesce((v_room.state ->> 'challenge_accepted')::boolean, false) is not true)) then
+        raise exception 'Only the host can start this game.';
+    end if;
     if v_room.status <> 'waiting' then raise exception 'This game has already started.'; end if;
     v_players := v_room.state -> 'players';
     if jsonb_array_length(v_players) < 2 then raise exception 'At least two players are needed to start.'; end if;
@@ -2445,6 +2453,27 @@ begin
         or exists (select 1 from jsonb_array_elements_text(p_state -> 'credits') as c(value) where value is null or value not in ('0', '1'))
         or exists (select 1 from jsonb_array_elements_text(p_state -> 'ack') as a(value) where value is null or value !~ '^[0-9]{1,9}$') then
         raise exception 'Invalid chess move credits.';
+    end if;
+    if p_state ? 'battle' and p_state -> 'battle' <> 'null'::jsonb then
+        if jsonb_typeof(p_state -> 'battle') is distinct from 'object'
+            or coalesce(p_state -> 'battle' ->> 'id', '') !~ '^[0-9]{1,9}$'
+            or coalesce(p_state -> 'battle' ->> 'from', '') !~ '^[0-9]{1,2}$'
+            or coalesce(p_state -> 'battle' ->> 'to', '') !~ '^[0-9]{1,2}$'
+            or coalesce(p_state -> 'battle' ->> 'attacker', '') not in ('0', '1')
+            or coalesce(p_state -> 'battle' ->> 'startAt', '') !~ '^[0-9]{1,15}$'
+            or jsonb_typeof(p_state -> 'battle' -> 'delays') is distinct from 'array'
+            or jsonb_typeof(p_state -> 'battle' -> 'attempts') is distinct from 'array' then
+            raise exception 'Invalid chess capture battle.';
+        end if;
+        if (p_state -> 'battle' ->> 'from')::integer > 63 or (p_state -> 'battle' ->> 'to')::integer > 63
+            or jsonb_array_length(p_state -> 'battle' -> 'delays') <> 2
+            or jsonb_array_length(p_state -> 'battle' -> 'attempts') <> 2
+            or exists (select 1 from jsonb_array_elements_text(p_state -> 'battle' -> 'delays') as d(value)
+                where case when value ~ '^[0-9]{1,4}$' then value::integer > 8000 else true end)
+            or exists (select 1 from jsonb_array_elements_text(p_state -> 'battle' -> 'attempts') as a(value)
+                where value is null or value !~ '^[0-9]{1,9}$') then
+            raise exception 'Invalid chess capture battle.';
+        end if;
     end if;
     v_serial := (p_state ->> 'serial')::integer;
     if v_serial <= coalesce((v_room.state -> 'chess' ->> 'serial')::integer, -1) then return; end if;
@@ -5759,5 +5788,108 @@ revoke all on function public.studbud_remove_bud_set(uuid) from public, anon, au
 grant execute on function public.studbud_send_bud_set(uuid, text, text, jsonb) to authenticated;
 grant execute on function public.studbud_read_bud_sets(uuid) to authenticated;
 grant execute on function public.studbud_remove_bud_set(uuid) to authenticated;
+
+-- A challenge is a private two-player room started atomically when its recipient accepts.
+create table if not exists public.studbud_bud_challenges (
+    id uuid primary key default gen_random_uuid(),
+    room_id uuid not null unique references public.studbud_game_rooms(id) on delete cascade,
+    sender_id uuid not null references auth.users(id) on delete cascade,
+    recipient_id uuid not null references auth.users(id) on delete cascade,
+    status text not null default 'pending' check (status in ('pending', 'accepted', 'declined')),
+    expires_at timestamptz not null default now() + interval '10 minutes',
+    created_at timestamptz not null default now(),
+    check (sender_id <> recipient_id)
+);
+create index if not exists studbud_bud_challenges_recipient_idx on public.studbud_bud_challenges(recipient_id, status, expires_at);
+create index if not exists studbud_bud_challenges_sender_idx on public.studbud_bud_challenges(sender_id, status, expires_at);
+alter table public.studbud_bud_challenges enable row level security;
+revoke all on public.studbud_bud_challenges from public, anon, authenticated;
+
+create or replace function public.studbud_create_bud_challenge(
+    p_recipient uuid, p_code text, p_nickname text, p_deck_title text, p_cards jsonb, p_mode text, p_options jsonb
+)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid(); v_room jsonb; v_room_id uuid;
+begin
+    if v_uid is null or public.studbud_is_guest() then raise exception 'Sign in to challenge a bud.'; end if;
+    if not exists (select 1 from public.studbud_friendships f where f.status = 'accepted'
+        and ((f.requester_id = v_uid and f.addressee_id = p_recipient)
+            or (f.addressee_id = v_uid and f.requester_id = p_recipient)))
+        or public.studbud_is_hidden_user(p_recipient) then raise exception 'You can only challenge a current bud.'; end if;
+    if (select count(*) from public.studbud_bud_challenges c where c.sender_id = v_uid
+        and c.status = 'pending' and c.expires_at > now()) >= 5 then
+        raise exception 'You have too many pending challenges. Wait for one to expire.';
+    end if;
+    v_room := public.studbud_create_game_room(p_code, p_nickname, p_deck_title, p_cards, p_mode,
+        coalesce(p_options, '{}'::jsonb) || '{"allow_late_join":false,"staff_test":false}'::jsonb);
+    update public.studbud_game_rooms
+    set state = state || jsonb_build_object('challenge_target', p_recipient::text, 'challenge_expires_at', now() + interval '10 minutes')
+    where room_code = p_code and host_id = v_uid returning id into v_room_id;
+    insert into public.studbud_bud_challenges(room_id, sender_id, recipient_id)
+    values (v_room_id, v_uid, p_recipient);
+    return public.studbud_game_room_view((select r from public.studbud_game_rooms r where r.id = v_room_id));
+end;
+$$;
+
+create or replace function public.studbud_list_bud_challenges()
+returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid();
+begin
+    if v_uid is null or public.studbud_is_guest() then raise exception 'Sign in to view challenges.'; end if;
+    return coalesce((select jsonb_agg(jsonb_build_object(
+        'id', c.id, 'sender_id', c.sender_id, 'username', coalesce(nullif(u.raw_user_meta_data ->> 'username', ''), 'Student'),
+        'mode', r.mode, 'deck_title', r.deck_title, 'time_limit_seconds', r.time_limit_seconds, 'expires_at', c.expires_at
+    ) order by c.created_at desc)
+        from public.studbud_bud_challenges c
+        join public.studbud_game_rooms r on r.id = c.room_id
+        join auth.users u on u.id = c.sender_id
+        where c.recipient_id = v_uid and c.status = 'pending' and c.expires_at > now()
+          and r.status = 'waiting' and r.expires_at > now()
+          and not public.studbud_is_hidden_user(c.sender_id)
+          and exists (select 1 from public.studbud_friendships f where f.status = 'accepted'
+              and ((f.requester_id = c.sender_id and f.addressee_id = v_uid)
+                  or (f.addressee_id = c.sender_id and f.requester_id = v_uid)))
+    ), '[]'::jsonb);
+end;
+$$;
+
+create or replace function public.studbud_respond_bud_challenge(p_challenge uuid, p_accept boolean, p_nickname text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_uid uuid := auth.uid(); v_challenge public.studbud_bud_challenges%rowtype; v_room public.studbud_game_rooms%rowtype;
+begin
+    if v_uid is null or public.studbud_is_guest() then raise exception 'Sign in to respond to a challenge.'; end if;
+    if p_accept is null then raise exception 'Choose whether to accept the challenge.'; end if;
+    select * into v_challenge from public.studbud_bud_challenges
+    where id = p_challenge and recipient_id = v_uid for update;
+    if not found then raise exception 'Challenge not found.'; end if;
+    select * into v_room from public.studbud_game_rooms where id = v_challenge.room_id for update;
+    if not found then raise exception 'The challenge room no longer exists.'; end if;
+    if v_challenge.status = 'accepted' and p_accept and v_room.status = 'playing' then
+        return public.studbud_game_room_view(v_room);
+    end if;
+    if v_challenge.status <> 'pending' or v_challenge.expires_at <= now() or v_room.status <> 'waiting'
+        or v_room.expires_at <= now() then raise exception 'This challenge has expired or is no longer available.'; end if;
+    if not exists (select 1 from public.studbud_friendships f where f.status = 'accepted'
+        and ((f.requester_id = v_challenge.sender_id and f.addressee_id = v_uid)
+            or (f.addressee_id = v_challenge.sender_id and f.requester_id = v_uid)))
+        or public.studbud_is_hidden_user(v_challenge.sender_id) then raise exception 'This bud is no longer available.'; end if;
+    if not p_accept then
+        update public.studbud_bud_challenges set status = 'declined' where id = v_challenge.id;
+        update public.studbud_game_rooms set state = state || '{"challenge_declined":true}'::jsonb, updated_at = now()
+        where id = v_room.id;
+        return null;
+    end if;
+    perform public.studbud_join_game_room(v_room.room_code, p_nickname);
+    update public.studbud_game_rooms set state = state || '{"challenge_accepted":true}'::jsonb where id = v_room.id;
+    update public.studbud_bud_challenges set status = 'accepted' where id = v_challenge.id;
+    return public.studbud_start_game_room(v_room.room_code);
+end;
+$$;
+revoke all on function public.studbud_create_bud_challenge(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
+revoke all on function public.studbud_list_bud_challenges() from public, anon, authenticated;
+revoke all on function public.studbud_respond_bud_challenge(uuid, boolean, text) from public, anon, authenticated;
+grant execute on function public.studbud_create_bud_challenge(uuid, text, text, text, jsonb, text, jsonb) to authenticated;
+grant execute on function public.studbud_list_bud_challenges() to authenticated;
+grant execute on function public.studbud_respond_bud_challenge(uuid, boolean, text) to authenticated;
 
 notify pgrst, 'reload schema';

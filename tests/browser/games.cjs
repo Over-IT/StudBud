@@ -1,4 +1,11 @@
 const assert = require('node:assert/strict');
+const questionGameNames = {
+    classic: 'Brain Blitz',
+    survival: 'Brainstorm Battle',
+    quizrace: 'Brainwave Speedway',
+    rush: 'Vault Raiders',
+    quizlab: 'Signal Surge'
+};
 
 async function runGameLayoutChecks(page) {
     const { width, height } = page.viewportSize(), diagnostic = `${width}x${height}`;
@@ -41,6 +48,48 @@ async function runGameLayoutChecks(page) {
         }
     }
     await page.locator('[data-multiplayer-tab="host"]').click();
+    if (width === 1366 || width === 320) {
+        await setGameDeck(page);
+        await page.evaluate(() => {
+            const app = window.NexusApp, cloud = window.StudBudCloud, api = window.StudBudCommunityGames;
+            window.__challengeTest = { user: cloud.user, offline: cloud.offlineMode, create: api.createRoom,
+                open: app.openHostedGame, navigate: app.Router.navigate };
+            cloud.user = { id: 'browser-sender', user_metadata: { username: 'Sender' } };
+            cloud.offlineMode = false;
+            api.createRoom = async (...args) => { window.__challengeTest.args = args; return { room_code: 'TEST' }; };
+            app.openHostedGame = room => { window.__challengeTest.room = room; };
+            app.Router.navigate = route => { window.__challengeTest.route = route; };
+            app.openFriendChallenge('browser-bud', 'Test Bud');
+        });
+        try {
+            const dialog = page.locator('#friend-challenge-dialog');
+            await dialog.waitFor({ state: 'visible' });
+            await dialog.locator('[name="mode"]').selectOption('chess');
+            assert.equal(await dialog.locator('[name="timeLimit"]').isVisible(), false);
+            assert.equal(await dialog.locator('[name="questionReward"]').isVisible(), false);
+            await dialog.locator('[name="mode"]').selectOption('quizrace');
+            await dialog.locator('[name="timeLimit"]').fill('7');
+            await dialog.locator('[name="questionReward"]').fill('25');
+            await dialog.locator('[type="submit"]').click();
+            await page.waitForFunction(() => window.__challengeTest.room);
+            const sent = await page.evaluate(() => ({ args: window.__challengeTest.args, route: window.__challengeTest.route }));
+            assert.equal(sent.args[3], 'quizrace');
+            assert.equal(sent.args[4].time_limit_seconds, 420);
+            assert.equal(sent.args[4].question_reward, 25);
+            assert.equal(sent.args[4].allow_late_join, false);
+            assert.equal(sent.args[5], 'browser-bud');
+            assert.equal(sent.route, 'multiplayer');
+        } finally {
+            await page.evaluate(() => {
+                const app = window.NexusApp, cloud = window.StudBudCloud, api = window.StudBudCommunityGames;
+                const saved = window.__challengeTest;
+                document.getElementById('friend-challenge-dialog')?.remove();
+                cloud.user = saved.user; cloud.offlineMode = saved.offline; api.createRoom = saved.create;
+                app.openHostedGame = saved.open; app.Router.navigate = saved.navigate;
+                delete window.__challengeTest;
+            });
+        }
+    }
     const savedTouch = await page.evaluate(() => window.NexusApp.AppState.get('settings').gameTouchControls);
     try {
         await setGameDeck(page);
@@ -83,8 +132,73 @@ async function runGameLayoutChecks(page) {
             app.AppState.set('settings', { ...app.AppState.get('settings'), gameTouchControls: savedTouch });
         }, savedTouch);
     }
-    assert.equal(await page.locator('[aria-label="Question games"] [data-mode]').count(), 3);
-    assert.ok(await page.locator('[aria-label="Action games"] [data-mode]').count() > 0);
+    assert.deepEqual(await page.locator('.multiplayer-mode-picker [data-mode]').evaluateAll(buttons => buttons.map(button => button.dataset.mode)),
+        ['classic', 'survival', 'quizrace', 'rush', 'quizlab', 'chess', 'skyline', 'river', 'market', 'miner', 'duel', 'shooter', 'defense']);
+    if (width === 1366) {
+        for (const [mode, name] of Object.entries(questionGameNames)) {
+            const button = page.locator(`.multiplayer-mode[data-mode="${mode}"]`);
+            assert.equal(await button.locator('strong').innerText(), name);
+            await button.click();
+            assert.equal(await page.locator('#multiplayer-preview-title').innerText(), name);
+        }
+    }
+    if (width === 1366 || width === 320) {
+        for (const mode of ['rush', 'quizlab']) {
+            await startPractice(page, mode, 0);
+            const quiz = page.locator('.mpg-question');
+            await quiz.waitFor({ state: 'visible' });
+            const answer = await page.evaluate(() => {
+                const q = window.NexusApp.practiceSession.question;
+                return q.options.findIndex(option => option === q.card.back);
+            });
+            await quiz.locator(`[data-q="${answer}"]`).click();
+            await quiz.locator('.mpg-reward-panel').waitFor({ state: 'visible' });
+            assert.equal(await quiz.locator('[data-quiz-choice]').count(), 3);
+            await quiz.locator('[data-quiz-choice="0"]').click();
+            await quiz.locator('[data-quiz-choice="-1"]').click();
+            await page.waitForFunction(() => window.NexusApp.practiceSession.question !== null);
+            await quiz.locator('.mpg-q-leave').click();
+            await page.locator('.mpg-exit').click();
+        }
+        await startPractice(page, 'quizrace', 1);
+        const race = page.locator('.mpg-question');
+        await race.waitFor({ state: 'visible' });
+        assert.equal(await race.locator('.mpg-q-track').isVisible(), true);
+        const raceAnswer = await page.evaluate(() => {
+            const q = window.NexusApp.practiceSession.question;
+            return q.options.findIndex(option => option === q.card.back);
+        });
+        await race.locator(`[data-q="${raceAnswer}"]`).click();
+        await page.waitForFunction(() => window.NexusApp.practiceSession.score > 0);
+        await race.locator('.mpg-q-leave').click();
+        await page.locator('.mpg-exit').click();
+        await startPractice(page, 'shooter', 0);
+        await page.evaluate(() => {
+            const s = window.NexusApp.practiceSession;
+            s.game.kills = 3; s.game.deaths = 2; s.setGoal(3);
+        });
+        await page.locator('.mpg-leave').click();
+        assert.match(await page.locator('.mpg-results [aria-label="Final standings"] b').first().innerText(), /3 kills.*K\/D 1\.50.*2 deaths/);
+        await page.locator('.mpg-exit').click();
+        await startPractice(page, 'chess', 1);
+        await page.evaluate(() => {
+            const game = window.NexusApp.practiceSession.game, cells = Array(64).fill('.');
+            cells[60] = 'K'; cells[4] = 'k'; cells[24] = 'R'; cells[16] = 'p';
+            game.state.board = cells.join('');
+            game.request({ kind: 'move', from: 24, to: 16, revision: game.state.revision });
+        });
+        const battle = page.locator('.mpg-question');
+        await battle.waitFor({ state: 'visible' });
+        assert.match(await battle.locator('.mpg-q-duel').innerText(), /DUEL/);
+        const battleAnswer = await page.evaluate(() => {
+            const q = window.NexusApp.practiceSession.question;
+            return q.options.findIndex(option => option === q.card.back);
+        });
+        await battle.locator(`[data-q="${battleAnswer}"]`).click();
+        await page.waitForFunction(() => window.NexusApp.practiceSession.game.state.board[16] === 'R');
+        await page.locator('.mpg-leave').click();
+        await page.locator('.mpg-exit').click();
+    }
     await startPractice(page, 'survival', 3);
     const question = page.locator('.mpg-question');
     await question.waitFor({ state: 'visible' });
@@ -307,6 +421,7 @@ module.exports = async function runGameChecks(page) {
     assert.ok(modes.length > 0);
     for (const mode of modes) {
         await startPractice(page, mode);
+        if (questionGameNames[mode]) assert.equal(await page.locator('.mpg-name').innerText(), questionGameNames[mode]);
         const samples = await page.evaluate(() => new Promise(resolve => {
             const times = [];
             let previous;
@@ -333,7 +448,7 @@ module.exports = async function runGameChecks(page) {
         const sorted = samples.slice().sort((a, b) => a - b);
         const p95 = sorted[Math.floor((sorted.length - 1) * 0.95)];
         console.log(`${mode}: browser frame-time p95=${p95.toFixed(1)} ms, max=${sorted.at(-1).toFixed(1)} ms, frames >50 ms=${samples.filter(ms => ms > 50).length}/${samples.length}`);
-        await page.locator(['classic', 'rush', 'survival'].includes(mode) ? '.mpg-q-leave' : '.mpg-leave').click();
+        await page.locator(['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(mode) ? '.mpg-q-leave' : '.mpg-leave').click();
         await page.locator('.mpg-results').waitFor({ state: 'visible' });
         if (['river', 'frenzy', 'fishing'].includes(mode)) {
             for (const value of await page.locator('.mpg-results [aria-label="Final standings"] b').allTextContents()) {

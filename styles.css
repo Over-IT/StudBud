@@ -3481,6 +3481,7 @@ textarea { resize: vertical; }
 .mpg-overlay .mpg-results-card ol > li { grid-template-columns: 20px 28px minmax(0, 1fr) auto; gap: 6px; }
 .mpg-overlay .mpg-results-card ol > li strong, .mpg-overlay .mpg-results-card ol > li b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mpg-overlay .mpg-results-card ol > li b { max-width: 40vw; }
+.mpg-overlay .mpg-results-card ol > li b.mpg-shooter-stats { white-space: normal; overflow: visible; text-align: right; overflow-wrap: anywhere; }
 .mpg-overlay .mpg-results-card ol > li em { grid-column: 3 / -1; min-width: 0; }
 .mpg-overlay .mpg-results-card ol > li em:empty { display: none; }
 .mpg-overlay .mpg-q-prompt, .mpg-overlay .mpg-q-options button span { min-width: 0; overflow-wrap: anywhere; }
@@ -6028,14 +6029,31 @@ body:not(:has(#multiplayer-view.active)) #top-header .multiplayer-wallet { displ
     min-height: 0;
     align-content: start;
 }
-.multiplayer-mode-category { min-width: 0; grid-column: 1 / -1; }
-.mode-category-heading h4 { margin: 0; }
-.mode-category-heading p { margin: 4px 0 0; color: var(--text-secondary); font-size: .85rem; }
-.multiplayer-mode-category .multiplayer-mode-picker { margin: 10px 0 16px; }
 .mpg-q-game-status, .mpg-q-leave { display: none; }
 .mpg-question-game .mpg-question { background: rgba(2, 6, 16, .92); backdrop-filter: none; }
 .mpg-question-game .mpg-q-game-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; color: #e2e8f0; font-variant-numeric: tabular-nums; }
 .mpg-question-game .mpg-q-team:not(:empty) { flex-basis: 100%; color: #c7d2fe; }
+.mpg-q-track { display: grid; gap: 5px; padding: 8px; border: 1px solid #475569; border-radius: 10px; background: #0f172a; }
+.mpg-q-track.hidden { display: none; }
+.mpg-q-track > div { display: grid; grid-template-columns: minmax(50px, 1fr) 2fr auto; align-items: center; gap: 8px; font-size: .75rem; }
+.mpg-q-track span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpg-q-track i { height: 10px; padding-right: 12px; border-radius: 8px; background: repeating-linear-gradient(90deg, #334155 0 16px, #475569 16px 22px); }
+.mpg-q-track i b { display: block; position: relative; height: 100%; border-radius: inherit; background: #38bdf8; }
+.mpg-q-track i b::after { content: ''; position: absolute; right: -12px; top: -2px; width: 14px; height: 12px; border-radius: 4px 5px 3px 3px; background: #fbbf24; box-shadow: inset 0 -3px #92400e; }
+.mpg-reward-panel.hidden { display: none; }
+.mpg-reward-active .mpg-q-card > small, .mpg-reward-active .mpg-study-time,
+.mpg-reward-active .mpg-q-timer, .mpg-reward-active .mpg-q-prompt,
+.mpg-reward-active .mpg-q-options, .mpg-reward-active .mpg-q-result,
+.mpg-reward-active .mpg-q-skip { display: none; }
+.mpg-reward-panel { padding: 18px; border: 1px solid #a16207; border-radius: 16px; background: linear-gradient(145deg, #422006, #1e1b4b); color: #fef3c7; }
+.mpg-reward-panel h3 { margin: 0 0 8px; }
+.mpg-reward-panel p { line-height: 1.5; }
+.mpg-reward-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.mpg-reward-panel button { min-height: 48px; padding: 10px; border: 1px solid #fbbf24; border-radius: 10px; background: #713f12; color: white; font-weight: 700; cursor: pointer; }
+.mpg-reward-panel button:hover, .mpg-reward-panel button:focus-visible { background: #a16207; }
+.multiplayer-mode { transition: border-color .15s, box-shadow .15s, transform .15s; }
+.multiplayer-mode:hover { transform: translateY(-2px); }
+.multiplayer-mode.selected::after { content: 'Selected'; position: absolute; top: 16px; right: 16px; padding: 3px 7px; border-radius: 8px; background: var(--accent-primary); color: #fff; font-size: .68rem; font-weight: 700; }
 .mpg-host-banner select { min-height: 40px; max-width: 180px; padding: 6px; border: 1px solid #64748b; border-radius: 8px; background: #1e293b; color: white; }
 .mpg-host-players { max-height: 40dvh; overflow-y: auto; }
 .mpg-host-players > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }

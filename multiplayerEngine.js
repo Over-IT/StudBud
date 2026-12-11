@@ -16,6 +16,8 @@
         hack: 'Hack terminals to earn the most payouts',
         classic: 'Answer questions to earn points',
         rush: 'Answer questions to collect treasure',
+        quizlab: 'Collect the most data',
+        quizrace: 'Race to 1,000 m',
         survival: 'Race together to 20 correct answers'
     };
     const sfx = (name, gap, volume) => { if (window.StudBudArcade?.previewDepth > 0) return; try { window.StudBudSfx?.play(name, 'game', gap, volume); } catch (error) { /* audio is optional */ } };
@@ -900,6 +902,10 @@
             if (this.game?.scoreGoal === false) return this.game.formatValue ? this.game.formatValue(row.g) : `${row.g.toLocaleString()} ${this.game.goalUnit || 'pts'}`;
             return `${row.s.toLocaleString()} ${this.game?.scoreUnit || 'pts'}`;
         }
+        shooterResult(row) {
+            if (!Number.isSafeInteger(row.deaths) || row.deaths < 0) return 'K/D —';
+            return `K/D ${(Math.max(0, Number(row.g) || 0) / Math.max(1, row.deaths)).toFixed(2)} (${row.deaths} deaths)`;
+        }
 
         checkEnd() {
             if (this.practice) {
@@ -1005,6 +1011,7 @@
             this.standingsCache = (standings || this.standings()).map(row => ({ ...row, color: row.color || this.roster.get(row.id)?.color || '#94a3b8' }));
             this.reportScore(true);
             this.closeQuestion(true);
+            this.game.closeReward?.();
             this.renderResults();
             this.awardPracticeCoins();
             const me = this.standingsCache.findIndex(row => row.id === this.user.id);
@@ -1339,7 +1346,9 @@
             this.overlay.addEventListener('click', e => {
                 const target = e.target.closest('button');
                 if (!target) return;
-                if (target.dataset.q !== undefined && !target.classList.contains('mpg-qbtn')) this.answerQuestion(Number(target.dataset.q));
+                if (target.dataset.quizChoice !== undefined) this.game.chooseReward(Number(target.dataset.quizChoice));
+                else if (target.dataset.quizTarget !== undefined) this.game.chooseTarget(target.dataset.quizTarget);
+                else if (target.dataset.q !== undefined && !target.classList.contains('mpg-qbtn')) this.answerQuestion(Number(target.dataset.q));
                 else if (target.classList.contains('mpg-q-skip')) this.skipQuestion();
                 else if (target.classList.contains('mpg-q-leave')) this.overlay.querySelector('.mpg-leave').click();
                 else if (target.classList.contains('mpg-q-end')) this.hostEnd();
@@ -1475,7 +1484,7 @@
                         ${this.testing ? `<details class="mpg-test-tools"><summary aria-label="Test tools" title="Test tools"><i class="fas fa-wrench" aria-hidden="true"></i><span class="mpg-label">Tools</span></summary><div class="mpg-test-panel"><div><button type="button" class="mpg-test-pause">Pause</button>${this.onRestart ? '<button type="button" class="mpg-test-restart">Restart</button>' : ''}</div>
                             <label><input type="checkbox" data-test-energy ${this.limitedTestEnergy ? '' : 'checked'}> Unlimited energy</label>
                             <label>Reward setting <input type="number" data-test-reward min="5" max="100" step="1" value="${this.reward}" ${!this.limitedTestEnergy || this.mode === 'chess' ? 'disabled' : ''}></label>
-                            <small>Applies to your test client. ${this.mode === 'chess' ? 'Chess grants one move per answer.' : 'Turn off unlimited energy to test normal costs and question rewards.'}</small>${this.mode === 'skyline' ? `
+                            <small>Applies to your test client. ${this.mode === 'chess' ? 'Chess captures start question races.' : 'Turn off unlimited energy to test normal costs and question rewards.'}</small>${this.mode === 'skyline' ? `
                             <label><input type="checkbox" data-test-cheat="flight"> Flight (W/S or Up/Down; Shift = fast)</label>
                             <label class="mpg-test-range">Fly speed <output data-test-speed-label aria-label="Selected fly speed">600 units/s</output><input type="range" min="100" max="3000" step="100" value="600" data-test-speed aria-label="Fly speed"></label>
                             <label><input type="checkbox" data-test-cheat="invincible"> Invincibility</label>
@@ -1513,14 +1522,16 @@
                         <div class="mpg-q-duel hidden" aria-live="assertive"><i class="fas fa-bolt"></i><strong>DUEL</strong><span>First correct answer wins</span></div>
                         <small>Question</small>
                         <div class="mpg-q-game-status"><strong></strong><span></span><small class="mpg-q-team"></small></div>
+                        <div class="mpg-q-track hidden" role="group" aria-label="Race positions"></div>
                         <div class="mpg-study-time"><span class="focus-time-display">00:00</span> active study · <span class="auto-study-state">Automatic</span></div>
                         <div class="mpg-q-timer hidden" aria-hidden="true"><i></i></div>
                         <h3 class="mpg-q-prompt"></h3>
                         <div class="mpg-q-options"></div>
                         <p class="mpg-q-result" role="status"></p>
+                        <section class="mpg-reward-panel hidden" aria-live="polite"></section>
                         <button type="button" class="mpg-q-skip">Skip</button>
-                        ${this.isHost && !this.practice && this.onKickPlayer && ['classic', 'rush', 'survival'].includes(this.mode) ? '<details class="mpg-question-manage"><summary>Manage players</summary><div class="mpg-host-players"></div></details>' : ''}
-                        ${this.isHost && !this.practice && ['classic', 'rush', 'survival'].includes(this.mode) ? '<button type="button" class="mpg-q-end">End match for everyone</button>' : ''}
+                        ${this.isHost && !this.practice && this.onKickPlayer && ['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(this.mode) ? '<details class="mpg-question-manage"><summary>Manage players</summary><div class="mpg-host-players"></div></details>' : ''}
+                        ${this.isHost && !this.practice && ['classic', 'rush', 'quizlab', 'quizrace', 'survival'].includes(this.mode) ? '<button type="button" class="mpg-q-end">End match for everyone</button>' : ''}
                         <button type="button" class="mpg-q-leave">${this.testing ? 'Close test' : this.practice ? 'End game' : 'Leave room'}</button>
                     </div>
                 </div>
@@ -1949,10 +1960,19 @@
             if (this.game.questionGame && questionStatus) {
                 const standings = this.standings();
                 const rank = standings.findIndex(row => row.id === this.user.id) + 1;
-                setText(questionStatus.querySelector('strong'), this.game.teamRace ? 'Team Race' : `${Math.round(this.score).toLocaleString()} pts · #${rank}/${standings.length}`);
+                setText(questionStatus.querySelector('strong'), this.game.teamRace ? this.game.title : `${Math.round(this.score).toLocaleString()} ${this.game.scoreUnit || 'pts'} · #${rank}/${standings.length}`);
                 setText(questionStatus.querySelector('span'), countdownTimer && Number.isFinite(left)
                     ? `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}` : 'No time limit');
-                setText(questionStatus.querySelector('.mpg-q-team'), this.game.teamRace ? this.game.teamStatus(standings) : '');
+                setText(questionStatus.querySelector('.mpg-q-team'), this.game.questionStatus(standings));
+                const track = o.querySelector('.mpg-q-track');
+                track.classList.toggle('hidden', !this.game.questionRace);
+                if (this.game.questionRace) {
+                    const shown = standings.slice(0, 4);
+                    const me = standings.find(row => row.id === this.user.id);
+                    if (me && !shown.includes(me)) shown.push(me);
+                    const markup = shown.map(row => `<div><span>${esc(row.n)}</span><i><b style="width:${clamp(row.s / 10, 0, 100)}%"></b></i><strong>${Math.min(1000, Math.max(0, row.s))} m</strong></div>`).join('');
+                    if (track.raceMarkup !== markup) { track.innerHTML = markup; track.raceMarkup = markup; }
+                }
             }
             setText(o.querySelector('.mpg-timer'), countdownTimer && Number.isFinite(left)
                 ? `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`
@@ -2079,7 +2099,7 @@
                     </div>`;
                 }).join('')}</div>` : ''}
                 <h3 class="mpg-standings-heading">Final standings</h3>
-                <ol aria-label="Final standings">${rows.map(row => `<li class="${row.id === this.user.id ? 'me' : ''}"><span class="rank">${rows.findIndex(other => this.sameRank(other, row)) + 1}</span>${avatarMarkup(row, 'mpg-player-avatar')}<strong>${esc(row.n)}${row.team === 0 ? ' · Blue' : row.team === 1 ? ' · Red' : ''} ${accountTagMarkup(row.username, row.tags)}</strong><b>${this.valueText(row)}</b><em>${!this.user.is_anonymous && this.rewards && (!this.practice || row.id === this.user.id) ? `+${Number(this.rewards[row.id] || 0)} coins` : ''}</em></li>`).join('')}</ol>
+                <ol aria-label="Final standings">${rows.map(row => `<li class="${row.id === this.user.id ? 'me' : ''}"><span class="rank">${rows.findIndex(other => this.sameRank(other, row)) + 1}</span>${avatarMarkup(row, 'mpg-player-avatar')}<strong>${esc(row.n)}${row.team === 0 ? ' · Blue' : row.team === 1 ? ' · Red' : ''} ${accountTagMarkup(row.username, row.tags)}</strong><b${this.mode === 'shooter' ? ' class="mpg-shooter-stats"' : ''}>${esc(this.valueText(row))}${this.mode === 'shooter' ? ` · ${esc(this.shooterResult(row))}` : ''}</b><em>${!this.user.is_anonymous && this.rewards && (!this.practice || row.id === this.user.id) ? `+${Number(this.rewards[row.id] || 0)} coins` : ''}</em></li>`).join('')}</ol>
                 <p class="mpg-accuracy">${this.answered ? `${Math.round(this.correct / this.answered * 100)}% correct` : 'No answers submitted'} · ${this.correct} correct · ${Math.max(0, this.answered - this.correct)} incorrect · ${this.answered} answered</p>
                 <details class="mpg-summary"><summary>Full game summary</summary>
                     <p>${Math.round(this.t)} seconds played · ${(this.questionHistory || []).filter(answer => answer.correct === null).length} skipped</p>

@@ -1588,6 +1588,33 @@
             m.fade = pos.fade;
         }
 
+        pushMovingPlatforms() {
+            const body = this.me;
+            for (const platform of this.movers) {
+                if (platform.off || platform === body.ground || (!platform.dx && !platform.dy) || platform.slope) continue;
+                const dx = platform.dx || 0, dy = platform.dy || 0;
+                const oldX = platform.x - dx, oldY = platform.y - dy;
+                if (Math.min(oldX, platform.x) > body.x + body.w || Math.max(oldX, platform.x) + platform.w < body.x
+                    || Math.min(oldY, platform.y) > body.y + body.h || Math.max(oldY, platform.y) + platform.h < body.y) continue;
+                if (oldX < body.x + body.w && oldX + platform.w > body.x && oldY < body.y + body.h && oldY + platform.h > body.y) continue;
+                const interval = (min, max, otherMin, otherMax, delta) => {
+                    if (!delta) return max > otherMin && min < otherMax ? [-Infinity, Infinity] : [Infinity, -Infinity];
+                    const a = (otherMin - max) / delta, b = (otherMax - min) / delta;
+                    return [Math.min(a, b), Math.max(a, b)];
+                };
+                const x = interval(oldX, oldX + platform.w, body.x, body.x + body.w, dx);
+                const y = interval(oldY, oldY + platform.h, body.y, body.y + body.h, dy);
+                const enter = Math.max(x[0], y[0]), exit = Math.min(x[1], y[1]);
+                if (enter < 0 || enter > 1 || enter > exit) continue;
+                if (y[0] > x[0]) {
+                    if (dy < 0) { body.y = platform.y - body.h; body.vy = 0; body.onGround = true; body.ground = platform; }
+                    else if (!platform.oneway) { body.y = platform.y + platform.h; body.vy = Math.max(body.vy, 0); }
+                } else if (!platform.oneway) {
+                    body.x = dx > 0 ? platform.x + platform.w : platform.x - body.w;
+                }
+            }
+        }
+
         updateDebris(d, clock) {
             const pos = this.lanePos(d.lane, d.k, clock);
             d.off = !pos;
@@ -1771,6 +1798,7 @@
             this.slow = Math.max(0, this.slow - dt);
             this.dashCd -= dt;
             const prevGround = me.ground;
+            this.pushMovingPlatforms();
             if (prevGround && !prevGround.off && (prevGround.dx || prevGround.dy)) {
                 const carryX = me.x + (prevGround.dx || 0);
                 // a cart never drags its rider through a wall: the wall stops you and the cart slides on underneath
@@ -4126,7 +4154,7 @@
             super(s);
             this.title = 'Arena Shooter';
             this.touchBlast = true; this.touchMain = 'Dash';
-            this.scoreGoal = false; this.goalUnit = 'kill pts';
+            this.scoreGoal = false; this.goalUnit = 'kills'; this.goalLabel = 'Kills';
             this.W = 3100; this.H = 2050;
             const r = mulberry32(s.seed);
             this.walls = [
@@ -4300,7 +4328,7 @@
                     o.t = Math.max(0, o.t - dt);
                     if (o.t <= 0 && dist(me.x, me.y, o.x, o.y) < 34) {
                         const opened = s.ask(correct => {
-                            if (correct) { this.overdrive = 12; this.hp = Math.min(this.maxHp, this.hp + 40); s.refill(); s.addScore(30); s.toast('Overdrive! Rapid fire + repair', '#67e8f9'); }
+                            if (correct) { this.overdrive = 12; this.hp = Math.min(this.maxHp, this.hp + 40); s.refill(); s.toast('Overdrive! Rapid fire + repair', '#67e8f9'); }
                             else if (correct === false) { this.jam = 2; s.toast('Blaster jammed!', '#f87171'); }
                         });
                         if (opened) o.t = 1;
@@ -4386,13 +4414,13 @@
             const follow = 1 - Math.exp(-dt * 9);
             this.cam.x = fitsX ? tx : clamp(lerp(this.cam.x, tx, follow), halfW - edge, this.W - halfW + edge);
             this.cam.y = fitsY ? ty : clamp(lerp(this.cam.y, ty, follow), halfH - edge, this.H - halfH + edge);
-            s.setGoal(this.kills + this.pk * 3);
+            s.setGoal(this.kills + this.pk);
             this.particles.update(dt, 0);
         }
 
         killDrone(d) {
             this.kills++; this.registerKill();
-            this.s.addScore(d.heavy ? 30 : d.shooter ? 15 : 10); this.s.sfx('pop', 50);
+            this.s.setGoal(this.kills + this.pk); this.s.addScore(1); this.s.sfx('pop', 50);
             this.particles.burst(d.x, d.y, d.shooter ? '#f97316' : '#a78bfa', 16, 260, 0.5, 5);
             if (Math.random() < (d.heavy ? 0.6 : 0.14)) this.packs.push({ x: d.x, y: d.y });
         }
@@ -4421,16 +4449,21 @@
                 const life = Number.isFinite(ev.life) ? clamp(ev.life, 0.1, 1.2) : 0.9;
                 this.bullets.push({ x: ev.x, y: ev.y, vx: Math.cos(ev.a) * speed, vy: Math.sin(ev.a) * speed, life, own: false, by: ev.by, dmg, color: ev.w ? weapon.color : from.color });
                 from.muzzle = performance.now();
-            } else if (ev.k === 'hit' && ev.by === s.user.id) { s.addScore(4); this.showDamage(from.x, from.y - 25, Number.isFinite(ev.dmg) ? ev.dmg : 20); }
-            else if (ev.k === 'ko' && ev.by === s.user.id) { this.pk++; this.registerKill(); s.addScore(100); s.toast(`You eliminated ${from.name}!`, '#facc15'); }
+            } else if (ev.k === 'hit' && ev.by === s.user.id) { this.showDamage(from.x, from.y - 25, Number.isFinite(ev.dmg) ? ev.dmg : 20); }
+            else if (ev.k === 'ko' && ev.by === s.user.id) { this.pk++; this.registerKill(); s.setGoal(this.kills + this.pk); s.addScore(1); s.toast(`You eliminated ${from.name}!`, '#facc15'); }
+        }
+
+        standingValues(id) {
+            const deaths = id === this.s.user.id ? this.deaths : this.s.remotes.get(id)?.ex?.deaths;
+            return { deaths: Number.isSafeInteger(deaths) && deaths >= 0 ? deaths : null };
         }
 
         net() {
             const m = this.me;
-            return { x: Math.round(m.x), y: Math.round(m.y), vx: Math.round(m.vx), vy: Math.round(m.vy), f: +m.aim.toFixed(2), a: this.dead > 0 ? 1 : 0, hp: Math.round(this.hp), ex: { o: this.overdrive > 0 ? 1 : 0, w: this.weapon } };
+            return { x: Math.round(m.x), y: Math.round(m.y), vx: Math.round(m.vx), vy: Math.round(m.vy), f: +m.aim.toFixed(2), a: this.dead > 0 ? 1 : 0, hp: Math.round(this.hp), ex: { o: this.overdrive > 0 ? 1 : 0, w: this.weapon, deaths: this.deaths } };
         }
 
-        goalText() { return `${this.multiplayer ? `${this.pk} player KOs` : `${this.kills} drones · ${this.pk} players`} · HP ${Math.max(0, Math.round(this.hp))}`; }
+        goalText() { return `${this.kills + this.pk} kills · ${this.deaths} deaths · HP ${Math.max(0, Math.round(this.hp))}`; }
         updateSpectator(dt) {
             this.bullets = this.bullets.filter(bullet => {
                 bullet.x += bullet.vx * dt; bullet.y += bullet.vy * dt;
@@ -4586,7 +4619,7 @@
             s.placeHud(ctx, 14, 142, 270, 58, 'top-left');
             ctx.fillStyle = 'rgba(8,12,24,.8)'; roundRect(ctx, 14, 142, 270, 58, 9); ctx.fill();
             ctx.textAlign = 'left'; ctx.font = '800 14px system-ui'; ctx.fillStyle = '#e2e8f0';
-            ctx.fillText(`${this.multiplayer ? `${this.pk} player KOs · PvP` : `WAVE ${this.wave} · ${this.drones.length} drones`}${this.streakT > 0 && this.streak > 1 ? ` · ${this.streak} streak` : ''}`, 25, 163, 248);
+            ctx.fillText(`${this.multiplayer ? `${this.pk} kills · PvP` : `WAVE ${this.wave} · ${this.drones.length} drones`}${this.streakT > 0 && this.streak > 1 ? ` · ${this.streak} streak` : ''}`, 25, 163, 248);
             const weapon = this.weaponInfo(); ctx.fillStyle = weapon.color;
             ctx.fillText(`${weapon.name}${this.weaponT > 0 ? ` · ${Math.ceil(this.weaponT)}s` : ''} · HP ${Math.max(0, Math.round(this.hp))}`, 25, 185, 248); ctx.restore();
             if (this.weaponNotice > 0) {

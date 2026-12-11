@@ -1681,8 +1681,13 @@
             super(s);
             this.questionGame = true;
             this.treasure = s.mode === 'rush';
+            this.signalLab = s.mode === 'quizlab';
+            this.questionRace = s.mode === 'quizrace';
             this.teamRace = s.mode === 'survival';
-            this.title = this.teamRace ? 'Team Race' : this.treasure ? 'Treasure Quiz' : 'Quiz Sprint';
+            this.title = this.teamRace ? 'Brainstorm Battle' : this.treasure ? 'Vault Raiders' : this.signalLab ? 'Signal Surge' : this.questionRace ? 'Brainwave Speedway' : 'Brain Blitz';
+            if (this.signalLab) this.scoreUnit = 'data';
+            if (this.questionRace) this.scoreUnit = 'm';
+            this.signalLevel = 1;
             this.teams = {};
             this.teamAuthorityReady = !s.isHost || s.practice || s.preview;
             if (this.teamRace) {
@@ -1697,6 +1702,8 @@
             }
             this.nextQuestion = 0;
             this.message = 'Answer questions to earn points.';
+            this.streak = 0;
+            this.rewardOpen = false;
             this.sequence = 0;
             this.requestPrefix = Math.floor(Math.random() * 0x100000000).toString(36);
             this.pending = new Map();
@@ -1718,28 +1725,121 @@
                     request.retry = s.t + 1;
                 }
             }
-            if (s.question || !s.cardsReady || s.t < this.nextQuestion) return;
+            if (s.question || this.rewardOpen || !s.cardsReady || s.t < this.nextQuestion) return;
             this.nextQuestion = s.t + .5;
             s.ask(correct => {
-                if (!correct) this.message = correct === false ? 'Try the next question!' : 'Question skipped.';
+                if (!correct) { this.streak = 0; this.message = correct === false ? 'Try the next question!' : 'Question skipped.'; }
+                else if ((this.treasure || this.signalLab) && !s.over) this.offerReward();
                 this.nextQuestion = s.t + .6;
             }, this.message, true, { onAnswer: correct => { if (correct) this.reward(); } });
         }
 
         reward() {
             const s = this.s;
-            const reward = this.treasure ? Math.round(s.reward * [1, 2, 4][Math.floor(Math.random() * 3)]) : s.reward;
-            s.addScore(reward);
-            this.message = `+${reward} points!`;
-            if (this.treasure && Math.random() < .3) {
-                const rivals = [...s.roster.keys()].filter(id => id !== s.user.id && s.remotes.has(id));
-                if (rivals.length) {
-                    const to = rivals[Math.floor(Math.random() * rivals.length)];
-                    const id = `${this.requestPrefix}-${++this.sequence}`;
-                    this.pending.set(id, { to, retry: s.t, expires: s.t + 6 });
-                    this.message += ' Attempting a treasure steal…';
+            this.streak++;
+            if (this.signalLab) { this.message = 'Choose a lab action!'; return; }
+            const base = !this.treasure && !this.teamRace && this.streak % 5 === 0 ? s.reward * 2 : s.reward;
+            const reward = this.addPoints(this.questionRace ? Math.min(base, Math.max(0, 1000 - s.score)) : base);
+            this.message = `+${reward} ${this.questionRace ? 'm' : 'points'}!${!this.treasure && !this.teamRace ? ` ${this.streak} correct in a row.` : ''}`;
+        }
+
+        addPoints(amount) {
+            const earned = Math.max(0, Math.min(amount, 100000 - this.s.score));
+            this.s.addScore(earned);
+            return earned;
+        }
+
+        offerReward() {
+            const panel = this.s.overlay.querySelector('.mpg-reward-panel');
+            this.rewardOpen = true;
+            if (this.signalLab) {
+                this.choices = ['amplify', 'decode', 'overload'];
+                panel.innerHTML = `<h3>Signal Surge · Level ${this.signalLevel}/5</h3><p>Upgrade your signal, decode it for data, or risk an overload.</p><div class="mpg-reward-options"><button type="button" data-quiz-choice="0">Amplify<br><small>Upgrade signal</small></button><button type="button" data-quiz-choice="1">Decode<br><small>Guaranteed data</small></button><button type="button" data-quiz-choice="2">Overload<br><small>50% chance of 4× data; otherwise reset level</small></button></div>`;
+            } else {
+                this.choices = ['bonus', 'jackpot', 'double', 'steal'];
+                for (let i = this.choices.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [this.choices[i], this.choices[j]] = [this.choices[j], this.choices[i]];
                 }
+                this.choices = this.choices.slice(0, 3);
+                panel.innerHTML = '<h3>Choose a treasure chest</h3><p>Your correct answer earned points. Open one chest for a surprise!</p><div class="mpg-reward-options"><button type="button" data-quiz-choice="0">Chest 1</button><button type="button" data-quiz-choice="1">Chest 2</button><button type="button" data-quiz-choice="2">Chest 3</button></div><p class="mpg-reward-result" role="status"></p>';
             }
+            panel.classList.remove('hidden');
+            const box = this.s.overlay.querySelector('.mpg-question');
+            box.classList.add('mpg-reward-active');
+            box.classList.remove('hidden');
+            panel.querySelector('button').focus({ preventScroll: true });
+        }
+
+        chooseReward(index) {
+            if (!this.rewardOpen) return;
+            if (index === -1) { this.closeReward(); return; }
+            if (!Number.isInteger(index) || !this.choices?.[index]) return;
+            const choice = this.choices[index];
+            this.choices = null;
+            const s = this.s, panel = s.overlay.querySelector('.mpg-reward-panel');
+            if (this.signalLab) {
+                if (choice === 'amplify') {
+                    if (this.signalLevel < 5) { this.signalLevel++; this.showRewardResult(`Signal upgraded to level ${this.signalLevel}!`); }
+                    else { const amount = this.addPoints(s.reward * this.signalLevel); this.showRewardResult(`Maximum level! Decoded ${amount} data instead.`); }
+                } else if (choice === 'decode') {
+                    const amount = this.addPoints(s.reward * this.signalLevel);
+                    this.showRewardResult(`Decoded ${amount} data!`);
+                } else if (Math.random() < .5) {
+                    const amount = this.addPoints(s.reward * this.signalLevel * 4);
+                    this.showRewardResult(`Overload succeeded! +${amount} data.`);
+                } else {
+                    this.signalLevel = 1;
+                    this.showRewardResult('Overload failed. Signal reset to level 1; saved data is safe.');
+                }
+                return;
+            }
+            const rivals = [...s.roster.values()].filter(player => player.id !== s.user.id && s.remotes.has(player.id));
+            if (choice === 'steal' && rivals.length) {
+                this.choosingTarget = true;
+                panel.innerHTML = '<h3>Treasure raid!</h3><p>Choose a rival. Steal 25% of their current points.</p><div class="mpg-reward-options"></div>';
+                const options = panel.querySelector('.mpg-reward-options');
+                for (const rival of rivals) {
+                    const button = document.createElement('button');
+                    button.type = 'button'; button.dataset.quizTarget = rival.id; button.textContent = rival.nickname;
+                    options.appendChild(button);
+                }
+                options.querySelector('button').focus({ preventScroll: true });
+                return;
+            }
+            const bonus = this.addPoints(choice === 'double' ? s.score : s.reward * (choice === 'jackpot' ? 4 : 2));
+            this.showRewardResult(choice === 'double' ? `Doubled your treasure! +${bonus} points.` : `Found +${bonus} points!`);
+        }
+
+        chooseTarget(id) {
+            const s = this.s;
+            if (!this.rewardOpen || !this.choosingTarget) return;
+            if (!s.roster.has(id) || id === s.user.id || !s.remotes.has(id)) {
+                this.choosingTarget = false;
+                this.showRewardResult('That rival is no longer available. Try again on your next answer.');
+                return;
+            }
+            this.choosingTarget = false;
+            const requestId = `${this.requestPrefix}-${++this.sequence}`;
+            this.pending.set(requestId, { to: id, retry: s.t, expires: s.t + 6 });
+            this.showRewardResult('Raid sent! Your points update when the rival confirms.');
+        }
+
+        showRewardResult(message) {
+            this.message = message;
+            const panel = this.s.overlay.querySelector('.mpg-reward-panel');
+            panel.innerHTML = `<h3>${this.signalLab ? 'Signal result' : 'Treasure revealed'}</h3><p class="mpg-reward-result" role="status"></p><button type="button" data-quiz-choice="-1">Next question</button>`;
+            panel.querySelector('p').textContent = message;
+            panel.querySelector('button').focus({ preventScroll: true });
+        }
+
+        closeReward() {
+            if (!this.rewardOpen) return;
+            this.rewardOpen = false; this.choices = null; this.choosingTarget = false;
+            const box = this.s.overlay.querySelector('.mpg-question');
+            box.classList.remove('mpg-reward-active');
+            box.classList.add('hidden');
+            box.querySelector('.mpg-reward-panel').classList.add('hidden');
         }
 
         onEvent(event, from) {
@@ -1758,8 +1858,8 @@
                 const request = this.pending.get(event.id);
                 if (!request || request.to !== from.id || !Number.isSafeInteger(event.amount) || event.amount < 0) return;
                 this.pending.delete(event.id);
-                s.addScore(event.amount);
-                this.message = event.amount ? `Stole ${event.amount} points!` : 'The rival had no treasure to steal.';
+                const credited = this.addPoints(event.amount);
+                this.message = event.amount ? `Stole ${credited} points!${credited < event.amount ? ' Storage is full.' : ''}` : 'The rival had no treasure to steal.';
                 s.toast(this.message, '#fbbf24');
             }
         }
@@ -1781,9 +1881,17 @@
             const teammates = rows.filter(row => row.team === own).map(row => row.n).join(', ');
             return `${own === 0 ? 'Blue' : 'Red'} team: ${teammates} · ${this.teamScoreText(rows)}`;
         }
+        questionStatus(rows) {
+            if (this.teamRace) return this.teamStatus(rows);
+            if (this.signalLab) return `Signal level ${this.signalLevel}/5 · upgrade, decode or overload`;
+            if (this.questionRace) return `${Math.min(1000, Math.round(this.s.score))}/1000 m · ${this.streak} answer streak · every fifth answer boosts speed`;
+            if (!this.treasure) return `Streak: ${this.streak} · every fifth correct answer earns double`;
+            return 'Correct answers unlock a treasure chest.';
+        }
         updateTeamFinish() {
             if (this.teamRace && this.s.isHost && this.s.t >= 2) this.teamAuthorityReady = true;
             if (this.teamRace && this.teamTotals().some(correct => correct >= 20)) this.finished = true;
+            if (this.questionRace && this.s.standings().some(row => row.s >= 1000)) this.finished = true;
         }
         updateSpectator() { this.updateTeamFinish(); }
         standingValues(id) {
@@ -1818,18 +1926,25 @@
         }
         net() { return { x: 0, y: 0, ex: this.teamRace && this.teamAuthorityReady ? { teams: this.teams } : {} }; }
         goalText() { return `${this.s.correct || 0} correct`; }
-        hint() { return 'Answer questions to score. Skip a question or leave at any time.'; }
+        hint() { return this.signalLab ? 'Answer correctly to upgrade, decode or overload your signal.' : 'Answer questions to score. Skip a question or leave at any time.'; }
         touchHint() { return this.hint(); }
         touchLayout() { return { stick: false, buttons: [] }; }
         draw(ctx, w, h) {
-            ctx.fillStyle = '#101a33'; ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = this.signalLab ? '#072c3b' : this.treasure ? '#3b2111' : this.teamRace ? '#241b45' : '#101a33';
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 9; i++) {
+                ctx.fillStyle = this.signalLab ? 'rgba(34,211,238,.18)' : this.treasure ? 'rgba(251,191,36,.18)' : 'rgba(165,180,252,.18)';
+                const bar = 12 + (i % 3) * 10;
+                ctx.fillRect((i + .5) * w / 9, h * .16, Math.max(2, w / 90), bar);
+                ctx.fillRect((i + .5) * w / 9, h * .84 - bar, Math.max(2, w / 90), bar);
+            }
             ctx.textAlign = 'center'; ctx.fillStyle = '#a5b4fc'; ctx.font = '800 24px system-ui';
             ctx.fillText(this.title, w / 2, h / 2 - 12, Math.max(1, w - 24));
             ctx.fillStyle = '#e2e8f0'; ctx.font = '600 16px system-ui';
-            ctx.fillText(this.teamRace ? 'Race together to 20 correct answers' : this.treasure ? 'Answer for treasure and surprise steals' : 'Answer correctly to climb the leaderboard', w / 2, h / 2 + 22, Math.max(1, w - 24));
+            ctx.fillText(this.teamRace ? 'Race together to 20 correct answers' : this.treasure ? 'Answer for treasure and surprise steals' : this.signalLab ? 'Upgrade, decode or overload your signal' : this.questionRace ? 'Answer to race to the finish' : 'Answer correctly to climb the leaderboard', w / 2, h / 2 + 22, Math.max(1, w - 24));
         }
     }
 
     Object.assign(A.games, { crypto: Crypto, frenzy: Fishing, fishing: Fishing, hack: Hack, defense: Defense,
-        classic: QuestionGame, rush: QuestionGame, survival: QuestionGame });
+        classic: QuestionGame, rush: QuestionGame, quizlab: QuestionGame, quizrace: QuestionGame, survival: QuestionGame });
 })(window);

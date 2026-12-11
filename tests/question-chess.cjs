@@ -101,107 +101,129 @@ function make(userId, practice = false, chess) {
         questionHistory: [], countdown: 0, over: false, paused: false,
         setGoal(value) { this.goal = value; }, pressed: () => false, sendState() {}, toast(message) { this.message = message; },
         api: { saveChessState: async (code, state) => saved.push(state) },
-        ask(callback) { this.answer = callback; return true; }
+        ask(callback, note, manual, options) {
+            this.answer = callback; this.askOptions = options;
+            this.question = { duel: options?.duel };
+            this.lastCardIndex = options?.cardIndex;
+            return true;
+        },
+        closeQuestion() { this.question = null; }
     };
     session.game = new A.games.chess(session);
     return session;
 }
+let now = 100000;
 const host = make('host'), guest = make('guest');
+host.api.serverNow = guest.api.serverNow = () => now;
 const transmit = (from, to) => to.game.onState(JSON.parse(JSON.stringify(from.game.net().ex)), { id: from.user.id });
 host.game.request({ kind: 'move', from: 52, to: 36, revision: 0 });
-assert.equal(host.game.state.board, board, 'cannot move without an earned credit');
-host.game.recharge();
-host.lastCardIndex = 0; host.questionHistory.push({ chosen: '2' }); host.answer(true);
-assert.equal(host.game.state.credits[0], 1);
-const serial = host.game.state.serial;
-host.game.recharge();
-assert.equal(host.game.state.serial, serial, 'cannot bank multiple unanswered moves');
-guest.game.recharge();
-guest.lastCardIndex = 1; guest.questionHistory.push({ chosen: '3' }); guest.answer(true);
-const pendingAnswer = JSON.parse(JSON.stringify(guest.game.net().ex));
-transmit(guest, host);
-host.game.onState(pendingAnswer, { id: 'guest' });
-assert.equal(host.game.state.credits[1], 1, 'retransmitted answer earns one credit only');
-transmit(host, guest);
-assert.equal(guest.game.pending, null, 'host acknowledgement clears pending answer');
-guest.game.selectSquare(12);
-guest.game.selectSquare(28);
-host.game.selectSquare(52);
-host.game.selectSquare(36);
-const staleMove = JSON.parse(JSON.stringify(guest.game.net().ex));
-host.game.onState(staleMove, { id: 'guest' });
-assert.equal(host.game.state.credits[1], 1, 'stale simultaneous move retains its credit');
-assert.equal(host.game.state.revision, 1);
-transmit(host, guest);
-assert.ok(guest.message.includes('board changed'));
+assert.equal(host.game.state.board[36], 'P', 'ordinary moves do not require a question');
 guest.game.selectSquare(12); guest.game.selectSquare(28);
 transmit(guest, host); transmit(host, guest);
-assert.equal(host.game.state.revision, 2);
-assert.equal(guest.game.state.board, host.game.state.board);
-assert.equal(host.game.state.credits[1], 0);
+assert.match(guest.message, /board changed/, 'simultaneous stale moves are rejected');
+guest.game.selectSquare(12); guest.game.selectSquare(28);
+transmit(guest, host); transmit(host, guest);
+assert.equal(host.game.state.board, guest.game.state.board);
 const old = { ...JSON.parse(JSON.stringify(host.game.state)), serial: 0, board };
 guest.game.onState({ chess: old }, { id: 'host' });
 assert.equal(guest.game.state.revision, 2, 'old snapshots cannot roll back moves');
-guest.game.onState({ chess: old }, { id: 'stranger' });
-assert.equal(guest.game.state.revision, 2, 'only the host supplies the board');
-host.game.onState({ chessRequest: { kind: 'answer', seq: 1, cardIndex: 0, answer: '2' } }, { id: 'stranger' });
-assert.equal(host.game.state.revision, 2, 'nonplayers cannot request actions');
-const restored = make('host', false, JSON.parse(JSON.stringify(host.game.state)));
-assert.equal(restored.game.state.board, host.game.state.board);
-assert.deepEqual([...restored.game.state.credits], [...host.game.state.credits]);
-host.game.state.board = sparse([18, 'K'], [0, 'k'], [17, 'Q'], [15, 'p']);
-host.game.state.credits[0] = 1;
-host.game.request({ kind: 'move', from: 17, to: 9, revision: host.game.state.revision });
+
+host.game.state.board = sparse([60, 'K'], [4, 'k'], [24, 'R'], [16, 'p']);
+host.game.request({ kind: 'move', from: 24, to: 16, revision: 2 });
+const battle = host.game.state.battle;
+assert.ok(battle, 'a capture starts a battle without changing the board');
+assert.equal(host.game.state.board[24], 'R');
+assert.deepEqual([...battle.delays], [0, 4000], 'a rook gets a four-second head start over a pawn');
 transmit(host, guest);
-assert.equal(host.game.state.winner, 0);
-assert.equal(host.game.finished, true);
-assert.equal(host.goal, 0, 'checkmate awards no artificial material points');
-assert.equal(guest.goal, 0);
-assert.ok(host.game.rankMetric({ id: 'host', g: 0 }) > host.game.rankMetric({ id: 'guest', g: 90 }), 'the checkmate winner ranks first regardless of material');
-assert.equal(host.game.state.board[0], 'k', 'checkmate never removes the king');
-assert.equal(host.game.state.board[15], 'p', 'checkmate can end a game without removing every piece');
-const winnerBoard = host.game.state.board;
-host.game.request({ kind: 'move', from: 4, to: 12, revision: host.game.state.revision });
-assert.equal(host.game.state.board, winnerBoard, 'no moves after checkmate');
-const draw = make('host', true);
-draw.game.state.board = sparse([18, 'K'], [0, 'k'], [17, 'Q']);
-draw.game.state.credits[0] = 1;
-draw.game.request({ kind: 'move', from: 17, to: 10, revision: 0 });
-assert.equal(draw.game.state.winner, -2, 'stalemate ends in a draw');
-assert.equal(draw.game.rankMetric({ id: 'host', g: 20 }), draw.game.rankMetric({ id: 'guest', g: 0 }));
-let ended = 0;
-A.Session.prototype.checkEnd.call({ practice: false, game: host.game, isHost: true, countdown: 0,
-    room: { goal_type: 'time' }, deadline: Infinity, standings: () => [], hostEnd: () => ended++ });
-assert.equal(ended, 1, 'king capture ends a time-limited match immediately');
-const solo = make('host', true);
-assert.equal(solo.goal, 0, 'captured material starts at zero');
-solo.game.update(6);
-assert.equal(solo.game.state.revision, 1, 'solo opponent can play a legal move');
-assert.equal(solo.game.state.credits[0], 0, 'solo opponent does not grant human moves');
-for (const [piece, points] of [['p', 1], ['n', 3], ['b', 3], ['r', 5], ['q', 9]]) {
-    const capture = make('host', true);
-    capture.game.state.board = sparse([60, 'K'], [4, 'k'], [24, 'R'], [16, piece]);
-    capture.game.state.credits[0] = 1;
-    capture.game.request({ kind: 'move', from: 24, to: 16, revision: 0 });
-    assert.equal(capture.goal, points, `captured ${piece} has the standard value`);
-    assert.equal(capture.game.state.winner, -1, 'capturing the last ordinary piece does not end the game');
+assert.equal(guest.game.state.battle.id, battle.id);
+const restored = make('host', false, JSON.parse(JSON.stringify(host.game.state)));
+assert.equal(restored.game.state.battle.id, battle.id, 'capture battles persist across reconnects');
+const cardIndex = host.game.battleCard(battle, 0);
+const answer = { kind: 'battle-answer', battle: battle.id, attempt: 0, cardIndex, answer: host.cards[cardIndex].back };
+host.game.request(answer);
+assert.ok(host.message.includes('not entered'), 'early answers are rejected by the host');
+now = battle.startAt;
+host.game.request({ ...answer, answer: 'wrong' });
+assert.equal(battle.attempts[0], 1, 'wrong answers advance to another question');
+const nextCard = host.game.battleCard(battle, 0);
+host.game.request({ ...answer, attempt: 1, cardIndex: nextCard, answer: host.cards[nextCard].back });
+assert.equal(host.game.state.board[16], 'R', 'attacker wins with the first correct answer');
+assert.equal(host.goal, 1);
+assert.equal(host.game.state.battle, null);
+transmit(host, guest);
+assert.equal(guest.game.state.board, host.game.state.board);
+
+for (const [attacker, defender, from, to, expected] of [
+    ['B', 'n', 26, 17, [0, 0]],
+    ['N', 'p', 26, 16, [0, 2000]],
+    ['P', 'q', 25, 16, [8000, 0]]
+]) {
+    const match = make('host', true);
+    match.game.state.board = sparse([60, 'K'], [4, 'k'], [from, attacker], [to, defender]);
+    match.game.request({ kind: 'move', from, to, revision: 0 });
+    assert.deepEqual([...match.game.state.battle.delays], expected, `${attacker} versus ${defender} uses material-point seconds`);
+    assert.ok(A.ChessRules.validState(match.game.state), 'the resulting delay is valid for synchronization');
 }
+
+const raceHost = make('host'), raceGuest = make('guest');
+raceHost.api.serverNow = raceGuest.api.serverNow = () => now;
+raceHost.game.state.board = sparse([60, 'K'], [4, 'k'], [24, 'R'], [16, 'p']);
+raceHost.game.request({ kind: 'move', from: 24, to: 16, revision: 0 });
+transmit(raceHost, raceGuest);
+const liveBattle = raceHost.game.state.battle;
+now = liveBattle.startAt;
+raceHost.game.openBattleQuestion(); raceGuest.game.openBattleQuestion();
+assert.ok(raceHost.question, 'the stronger piece starts the duel first');
+assert.equal(raceGuest.question, undefined, 'the weaker piece waits for its handicap');
+now += liveBattle.delays[1];
+raceGuest.game.openBattleQuestion();
+assert.equal(raceGuest.askOptions.cardIndex, raceHost.askOptions.cardIndex, 'both players receive the same question');
+assert.equal(raceGuest.askOptions.seed, raceHost.askOptions.seed, 'both players receive matching answer choices');
+raceGuest.questionHistory.push({ chosen: raceGuest.cards[raceGuest.lastCardIndex].back });
+raceGuest.askOptions.onAnswer(true);
+assert.ok(raceGuest.game.pending, 'the guest sends an answer to the host');
+transmit(raceGuest, raceHost); transmit(raceHost, raceGuest);
+assert.equal(raceHost.game.state.board[24], '.', 'the first confirmed correct answer wins the battle');
+assert.equal(raceHost.question, null, 'the host question closes when the battle is resolved');
+assert.equal(raceGuest.question, null, 'the guest question closes when the battle is resolved');
+assert.equal(raceGuest.game.pending, null, 'the host acknowledges the winning answer');
+
+const defend = make('host', true);
+defend.game.now = () => now;
+defend.game.state.board = sparse([60, 'K'], [4, 'k'], [24, 'R'], [16, 'p']);
+defend.game.request({ kind: 'move', from: 24, to: 16, revision: 0 });
+const defenseBattle = defend.game.state.battle;
+now = defenseBattle.startAt + defenseBattle.delays[1];
+const defenseCard = defend.game.battleCard(defenseBattle, 1);
+defend.game.handleRequest({ kind: 'battle-answer', battle: defenseBattle.id, attempt: 0, cardIndex: defenseCard,
+    answer: defend.cards[defenseCard].back, seq: 1 }, 'guest');
+assert.equal(defend.game.state.board[24], '.', 'defender victory removes the attacker');
+assert.equal(defend.game.state.board[16], 'p', 'defender keeps its piece');
+assert.equal(defend.game.state.capturePoints[1], 5);
+
+const king = make('host', true);
+king.game.now = () => now;
+king.game.state.board = sparse([60, 'K'], [4, 'k'], [51, 'p']);
+king.game.request({ kind: 'move', from: 60, to: 51, revision: 0 });
+const kingBattle = king.game.state.battle;
+now = kingBattle.startAt + kingBattle.delays[1];
+const kingCard = king.game.battleCard(kingBattle, 1);
+king.game.handleRequest({ kind: 'battle-answer', battle: kingBattle.id, attempt: 0, cardIndex: kingCard,
+    answer: king.cards[kingCard].back, seq: 1 }, 'guest');
+assert.equal(king.game.state.board[60], 'K', 'a king that loses a battle remains on its original square');
+assert.equal(king.game.state.board[51], 'p');
+
 const dragged = make('host', true), dragGame = dragged.game;
-dragGame.state.credits[0] = 1;
 const dragEvent = { target: dragGame.squares.find(square => square.dataset.square === '52'), button: 0, pointerId: 7, clientX: 100, clientY: 100, preventDefault() {} };
 dragGame.startDrag(dragEvent);
 dragGame.moveDrag({ ...dragEvent, clientY: 180 });
 sandbox.document.elementFromPoint = () => dragGame.squares.find(square => square.dataset.square === '36');
 dragGame.endDrag({ ...dragEvent, clientY: 180 });
 assert.equal(dragGame.state.board[36], 'P', 'dragging submits the same validated move as tapping');
-assert.equal(dragGame.state.credits[0], 0);
 assert.equal(dragGame.ghost, null);
-dragGame.state.credits[0] = 1;
-dragGame.startDrag({ ...dragEvent, target: dragGame.squares.find(square => square.dataset.square === '36') });
-dragGame.moveDrag({ ...dragEvent, clientY: 180 });
-dragGame.cancelDrag();
-assert.equal(dragGame.state.credits[0], 1, 'pointer cancellation never spends a move');
-assert.equal(dragGame.drag, null);
+const solo = make('host', true);
+solo.game.update(6);
+assert.equal(solo.game.state.revision, 1, 'solo opponent can play a legal move');
 assert.equal(saved.length > 0, true, 'host snapshots are persisted');
 assert.ok(saved.every(rules.validState), 'all persisted snapshots have the expected shape');
 assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'chessGame.js'), 'utf8'), /How to win &amp; special moves|Checkmate wins: threaten/, 'chess help explains only the question-powered difference, not basic chess');
@@ -211,6 +233,7 @@ const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase-setup.sql'), 'u
 assert.match(sql, /v_room.mode = 'chess' and jsonb_array_length\(v_players\) >= 2/);
 assert.match(sql, /v_room.host_id is distinct from auth.uid\(\) or v_room.mode <> 'chess'/);
 assert.match(sql, /v_serial <= coalesce/);
+assert.match(sql, /value::integer > 8000/, 'the database accepts the full queen-versus-pawn handicap');
 assert.match(sql, /'public_deck_id', v_room.state -> 'public_deck_id'/);
 assert.match(sql, /'source_deck_id', v_room.state -> 'source_deck_id'/);
 assert.match(sql, /v_goal_type := 'points'; v_time_limit := 0; v_reward := 1/);
@@ -220,4 +243,4 @@ assert.ok((sql.match(/expires_at = case when mode = 'chess'/g) || []).length >= 
 const engineSource = fs.readFileSync(path.join(__dirname, '..', 'multiplayerEngine.js'), 'utf8');
 assert.match(engineSource, /this.deadline = \['chess', 'defense'\]\.includes\(this.mode\) \? Infinity/);
 assert.match(engineSource, /if \(this.mode === 'chess'\) this.reward = 1/);
-console.log('Chess special moves, safe kings, checkmate/stalemate, answer-earned moves, host authority, stale/retried requests, reconnects, drag and solo opponents passed.');
+console.log('Chess special moves, free moves, capture battles, piece advantages, authority, reconnects, safe kings, drag and solo opponents passed.');

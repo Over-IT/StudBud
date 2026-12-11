@@ -501,6 +501,7 @@ async function run() {
     assert.match(sql, /v_reward not between 5 and 100 then/);
     assert.doesNotMatch(sql, /v_reward % 5/);
 
+    sandbox.document.querySelectorAll = () => [];
     const setupIds = ['multiplayer-preview-title', 'multiplayer-preview-description', 'host-game-resource-label', 'solo-game-resource-label'];
     for (const id of setupIds) elements.set(id, {});
     for (const [mode, resource, multiplier, factor] of [
