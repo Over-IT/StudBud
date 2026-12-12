@@ -149,13 +149,11 @@
             else if (id === 's10') this.trade(this.sel, -10, t);
             else if (id === 'sall') this.trade(this.sel, -1e9, t);
             else if (id === 'research' && this.researchCd <= 0) {
-                const askResearch = () => s.ask(correct => {
+                s.ask(correct => {
                     this.researchCd = 1;
                     if (correct) { const gain = s.reward * 8 + this.intern * 40; this.cash += gain; this.pop(`Research +${money(gain)}`, '#38bdf8'); s.toast(`Great research! +${money(gain)}`, '#38bdf8'); }
                     else if (correct === false) s.toast('Bad intel — no payout.', '#f87171');
-                    if (correct && !s.over) askResearch();
                 }, `Correct answer: +${money(s.reward * 8 + this.intern * 40)} cash`, true);
-                askResearch();
             } else if (id === 'rig') {
                 const cost = this.rigCost();
                 if (this.cash >= cost) { this.cash -= cost; this.rigs++; s.toast('Mining rig online! +$7/sec', '#fb923c'); } else s.toast('Not enough cash', '#f87171');
@@ -978,7 +976,6 @@
                     if (this.request('answer', { count })) this.answerCount = count;
                 }
                 else if (correct === false) this.s.toast('Wrong answer - no cash earned', '#f87171');
-                if (correct && !this.s.over) this.recharge();
             }, `Correct answer: +$${this.answerCash()} to your wallet`, true);
         }
         simulate(dt) {

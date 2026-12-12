@@ -2499,22 +2499,13 @@ body.mpg-active { overflow: hidden; }
     background: color-mix(in srgb, var(--bg-glass) 86%, transparent);
     overflow: clip;
 }
-.deck-editor-add-panel > summary {
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
-    font-weight: 800;
-    padding: 11px 12px;
-    color: var(--text-secondary);
-}
-.deck-editor-add-panel > summary::-webkit-details-marker { display: none; }
-.deck-editor-add-panel[open] > summary {
-    border-bottom: 1px solid var(--border-glass);
-    color: var(--text-primary);
-}
-.deck-editor-bulk-panel { padding: 0 10px 10px; }
+.deck-editor-add-panel > h3 { margin: 12px 12px 0; font-size: 1rem; }
+.deck-editor-link-options > summary, .deck-editor-bulk-panel > summary { cursor: pointer; font-weight: 700; }
+.deck-editor-link-options > summary { margin-bottom: 10px; }
+.deck-editor-bulk-panel { padding: 10px 12px; }
+.deck-editor-add-hint { margin: 0 12px 10px; }
+.deck-editor-advanced { margin: 0 12px; }
+.deck-editor-toolbar { margin-top: 16px; }
 #deck-editor-count { color: var(--text-secondary); margin: 12px 0; }
 #deck-editor-cards { display: grid; gap: 10px; max-height: 42vh; overflow-y: auto; }
 .deck-editor-card { padding: 12px; border: 1px solid var(--border-glass); border-radius: var(--border-radius-sm); }
@@ -5531,9 +5522,9 @@ button.deck-ring:focus-visible { outline: 3px solid var(--accent-primary); outli
 }
 .light-theme .deck-menu-panel { background: #fff; box-shadow: 0 14px 34px rgba(15, 23, 42, .18); }
 .star-toggle.is-on { color: #f59e0b; border-color: #f59e0b; }
-.deck-quick-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; margin: 10px 0; border-radius: 14px; border: 2px dashed color-mix(in srgb, var(--accent-primary) 45%, var(--border-glass)); background: color-mix(in srgb, var(--accent-primary) 6%, transparent); }
-.deck-quick-add input { flex: 1 1 180px; min-width: 0; }
-.deck-quick-add-label { font-weight: 900; color: var(--accent-primary); font-size: .85rem; }
+.deck-quick-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 10px 12px; }
+.deck-quick-add label { flex: 1 1 180px; min-width: 0; font-weight: 700; }
+.deck-quick-add input { display: block; width: 100%; margin-top: 4px; }
 
 /* Open-box tuning: the reward floats free above the rim, lid leans against the side. */
 .open-box .ob-peek { top: -2%; width: 74%; height: 62%; }

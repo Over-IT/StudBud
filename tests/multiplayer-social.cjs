@@ -364,9 +364,11 @@ async function run() {
     limited.recharge();
     callbacks[0](true);
     assert.equal(limited.game.res.value, 27, 'correct staff-test answers refill by the configured amount');
-    assert.equal(callbacks.length, 2, 'a correct answer opens the next recharge question');
-    callbacks[1](null);
-    assert.equal(callbacks.length, 2, 'exiting questions stops the sequence');
+    assert.equal(callbacks.length, 1, 'a correct answer does not open another recharge question');
+    limited.recharge();
+    assert.equal(callbacks.length, 2, 'players can still request another question');
+    callbacks[1](false);
+    assert.equal(callbacks.length, 2, 'wrong answers also do not open another question');
     const sqlText = source('supabase-setup.sql');
     assert.match(sqlText, /'limited_test_energy', v_staff_test and coalesce/);
     assert.match(sqlText, /'limited_test_energy', coalesce\(\(v_room.state ->> 'limited_test_energy'\)/);

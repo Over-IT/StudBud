@@ -20,6 +20,8 @@ Choose **Other / prefer not to say** for school to use custom classes without se
 Install from your browser's menu, or use **Share → Add to Home Screen** on iOS.
 Open the app online once to cache offline assets; online features still require a connection.
 
+In the set editor, enter a term and answer and press **Add card** or Enter to keep adding cards. **Save set** also adds a completed card still in the entry fields. Use **Paste multiple cards** for tab-separated spreadsheet columns or `Question :: Answer` lines; images and other options are available in the advanced card editor.
+
 ### Finals and the app guide
 
 In **School → My grades**, the finals calculator lists classes for the displayed semester. Select a class to use its category-weighted current grade and saved percentage target, or switch either value to **Manual**. With no class selected, all inputs are manual. Current and desired grades can exceed 100% for extra credit; the final's overall course weight must be 0–100%. Missing grades or targets stay blank rather than becoming zero. Enter the final's overall course weight yourself; a category's weight may not be the exam's weight. Results assume the final is not already included, no other remaining work, a 0–100% final score and no grade rounding. They never change real grades or targets. Use **What-if grades** for assignment/category scenarios.
@@ -28,15 +30,13 @@ The **StudBud guide** on Home and in **Settings → General** includes hands-on 
 
 Fishing haul totals, bonuses and losses use **lbs**; the separate fish count still counts catches. During a game, open **Settings → Touchscreen controls** to show or hide on-screen controls immediately. This saves the same preference used by **Appearance → On-screen game controls**; choose **Auto** there to restore device detection.
 
-Games are ordered approximately from more time answering questions to more time playing between questions. Brain Blitz doubles every fifth consecutive correct answer. Vault Raiders gives a choice of mystery chests after a correct answer: gain points, double your total, or choose a rival to raid for 25% of their points. In Signal Surge, correct answers let you upgrade your signal (up to level five), decode for guaranteed data, or attempt a 50/50 overload for four times the decode reward; failure resets the signal level but not earned data. In Brainwave Speedway, each correct answer advances your car; a wrong answer returns it to the start. Race to a chosen number of consecutive correct answers or compete for the longest current streak when time runs out. Play solo against simulated players or host with friends.
+Play games solo against simulated players or host with friends. Before Team Tower Defense starts, the host can shuffle teams or assign players individually; both teams need a player.
 
-Brainstorm Battle shuffles the starting players into two teams. The first team to reach 20 correct answers wins, or the team with more correct answers wins when time runs out. Joining locks at the start; departing players' contributions are removed. Individual standings and coin rewards remain individual. For a competitive solo race, add at least one bot. Before Brainstorm Battle or Team Tower Defense starts, the host can shuffle teams or assign players individually; both teams need a player.
+The room lobby displays the join code and player list before the game starts. Choose **Host screen (no playing)** before starting to show the code and live leaderboard while spectating; use the player selector, next-player button or auto camera to change the view. Hosts can remove players from the lobby or the in-game **Players** menu.
 
-The room lobby displays the join code and player list before the game starts. Choose **Host screen (no playing)** before starting to show the code and live leaderboard while spectating; use the player selector, next-player button or auto camera to change the view. Hosts can remove players from the lobby or the in-game **Players** menu, including in question games.
+Team assignment and updated player removal require applying the current `supabase-setup.sql` to the Supabase project.
 
-Hosting Signal Surge or Brainwave Speedway, team assignment and updated player removal require applying the current `supabase-setup.sql` to the Supabase project. Until then, the new modes can only be played solo, while existing automatic team assignment and the previous removal behavior remain available.
-
-From Buds, challenge a friend by choosing a game, flashcard set and available match settings. The recipient can accept or decline in Buds within 10 minutes; accepting joins both players and starts the private match without a code. Brain Blitz, Vault Raiders, Signal Surge, Brainwave Speedway and Arena Shooter can end on time or at a chosen score, answer or kill target. Team Tower Defense has no time limit. Challenges require signed-in accounts and the current `supabase-setup.sql`.
+From Buds, challenge a friend by choosing a game, flashcard set and available match settings. The recipient can accept or decline in Buds within 10 minutes; accepting joins both players and starts the private match without a code. Arena Shooter can end on time or at a chosen kill target. Team Tower Defense has no time limit. Challenges require signed-in accounts and the current `supabase-setup.sql`.
 
 Arena Shooter ranks by kills, one per eliminated player or drone. Its final standings show kills, deaths and K/D; a player with no deaths uses their kill count as K/D.
 
@@ -87,7 +87,7 @@ See the [privacy policy](./privacy.html) for audiences, storage and deletion det
 
 ## Game resource balance
 
-The default reward setting targets about 10 seconds of representative active play per correct answer. Each game converts that common setting to its own energy, fuel, bait or ammo units; custom rewards scale proportionally. Movement, actions and skill affect actual duration. Cash-based strategy modes retain their spending-based rewards. Correct recharge answers open the next question automatically; use **Exit questions** to return to the game. Question-focused games also allow exiting and resuming questions without leaving the match. In Question Chess, choose a per-player clock to take alternating turns, or play without a clock and move freely. Clocks pause during capture questions. Captures trigger a race to answer; the stronger piece gets a one-second head start per material point of advantage (pawn 1, bishop and knight 3, rook 5, queen 9; king 4 for battles). The winner keeps their piece; kings cannot be removed.
+The default reward setting targets about 10 seconds of representative active play per correct answer. Each game converts that common setting to its own energy, fuel, bait or ammo units; custom rewards scale proportionally. Movement, actions and skill affect actual duration. Cash-based strategy modes retain their spending-based rewards. Recharge questions close after one answer; open another when needed. In Question Chess, choose a per-player clock to take alternating turns, or play without a clock and move freely. Clocks pause during capture questions. Captures trigger a race to answer; the stronger piece gets a one-second head start per material point of advantage (pawn 1, bishop and knight 3, rook 5, queen 9; king 4 for battles). The winner keeps their piece; kings cannot be removed.
 
 ## Tests and deployment
 

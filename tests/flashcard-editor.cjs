@@ -12,10 +12,10 @@ const state = { flashcards: [], courses: [{ code: 'math', title: 'Math' }, { cod
 const elements = new Map();
 for (const id of ['card-form', 'card-deck-id', 'card-id', 'card-front', 'card-back', 'card-tags', 'card-answer-image', 'card-remove-image', 'card-distractors',
     'deck-editor-title', 'deck-editor-course', 'deck-editor-assessment', 'deck-editor-search',
-    'deck-editor-count', 'deck-editor-cards', 'deck-editor-filter', 'deck-editor-bulk', 'deck-editor-undo', 'modal-container',
+    'deck-editor-count', 'deck-editor-cards', 'deck-editor-filter', 'deck-editor-bulk', 'deck-editor-undo', 'deck-quick-front', 'deck-quick-back', 'modal-container',
     'card-browser-title', 'card-browser-set', 'card-browser-filter', 'card-browser-search', 'card-browser-guidance',
     'card-browser-count', 'card-browser-cards', 'card-browser-practice', 'card-browser-save']) {
-    const element = { value: '', textContent: '', reset() {}, classList: { add() {}, toggle() {}, contains: () => false } };
+    const element = { value: '', textContent: '', reset() {}, focus() {}, classList: { add() {}, toggle() {}, contains: () => false } };
     Object.defineProperty(element, 'innerHTML', {
         get() { return this.html || ''; },
         set(html) {
@@ -159,6 +159,21 @@ async function run() {
     assert.equal(deck().title, 'New empty set');
     assert.equal(deck().courseCode, '');
     assert.equal(deck().cards.length, 0);
+    app.openDeckEditor(deck().id);
+    app.quickAddEditorCard();
+    assert.match(elements.get('deck-editor-count').textContent, /both a term and an answer/, 'empty card entry explains what is missing');
+    assert.equal(app.deckEditorDraft.cards.length, 0);
+    value('deck-quick-front', 'Unfinished');
+    await assert.rejects(app.saveDeckEditor(), /Finish both sides/);
+    assert.equal(elements.get('deck-quick-front').value, 'Unfinished', 'incomplete text remains available');
+    value('deck-quick-back', 'Complete');
+    failStorage = true;
+    await assert.rejects(app.saveDeckEditor(), /Storage failed/);
+    assert.equal(app.deckEditorDraft.cards.length, 1, 'a completed card remains in the draft after a save failure');
+    failStorage = false;
+    await app.saveDeckEditor();
+    assert.equal(deck().cards.length, 1, 'retrying save does not duplicate the card');
+    assert.equal(deck().cards[0].front, 'Unfinished');
 }
 
 async function linksAndSharing() {

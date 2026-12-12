@@ -862,11 +862,6 @@
                                         <span id="multiplayer-identity-badge" class="community-badge">Player</span>
                                     </div>
                                     <div class="multiplayer-mode-picker" role="group" aria-label="Games ordered from more questions to more gameplay">
-                                        <button type="button" class="multiplayer-mode" data-mode="classic"><canvas class="mode-preview-canvas" data-preview-mode="classic" aria-hidden="true"></canvas><strong>Brain Blitz</strong><small>Build answer streaks for bonus points</small></button>
-                                        <button type="button" class="multiplayer-mode" data-mode="survival"><canvas class="mode-preview-canvas" data-preview-mode="survival" aria-hidden="true"></canvas><strong>Brainstorm Battle</strong><small>Random teams race to answer together</small></button>
-                                        <button type="button" class="multiplayer-mode" data-mode="quizrace"><canvas class="mode-preview-canvas" data-preview-mode="quizrace" aria-hidden="true"></canvas><strong>Brainwave Speedway</strong><small>Race to the finish by answering questions</small></button>
-                                        <button type="button" class="multiplayer-mode" data-mode="rush"><canvas class="mode-preview-canvas" data-preview-mode="rush" aria-hidden="true"></canvas><strong>Vault Raiders</strong><small>Choose surprise chests and raid rivals</small></button>
-                                        <button type="button" class="multiplayer-mode" data-mode="quizlab"><canvas class="mode-preview-canvas" data-preview-mode="quizlab" aria-hidden="true"></canvas><strong>Signal Surge</strong><small>Upgrade, decode or risk an overload</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="chess"><canvas class="mode-preview-canvas" data-preview-mode="chess" aria-hidden="true"></canvas><strong>Question Chess</strong><small>Captures start question battles · optional clock</small></button>
                                         <button type="button" class="multiplayer-mode selected" data-mode="skyline"><canvas class="mode-preview-canvas" data-preview-mode="skyline" aria-hidden="true"></canvas><strong>Escape to Space</strong><small>Parkour from the city up to space</small></button>
                                         <button type="button" class="multiplayer-mode" data-mode="river"><canvas class="mode-preview-canvas" data-preview-mode="river" aria-hidden="true"></canvas><strong>River Fishing</strong><small>Steer a boat and catch fish</small></button>
@@ -1765,6 +1760,8 @@
                             <label for="deck-editor-title">Set name</label>
                             <input id="deck-editor-title" type="text" maxlength="100" required>
                         </div>
+                        <details class="deck-editor-link-options">
+                        <summary>Link to a class or test (optional)</summary>
                         <div class="form-group row-group deck-link-fields">
                             <div class="half-width">
                                 <label for="deck-editor-course">Class</label>
@@ -1775,31 +1772,31 @@
                                 <select id="deck-editor-assessment"></select>
                             </div>
                         </div>
+                        </details>
                     </form>
+                    <section class="deck-editor-add-panel" aria-labelledby="deck-editor-add-heading">
+                        <h3 id="deck-editor-add-heading">Add a card</h3>
+                        <form id="deck-quick-add-form" class="deck-quick-add" autocomplete="off">
+                            <label>Term or question<input id="deck-quick-front" type="text" maxlength="5000" placeholder="e.g., Mitochondria"></label>
+                            <label>Definition or answer<input id="deck-quick-back" type="text" maxlength="5000" placeholder="e.g., Produces energy for the cell"></label>
+                            <button type="submit" class="primary-btn compact-btn"><i class="fas fa-plus"></i> Add card</button>
+                        </form>
+                        <p class="settings-hint deck-editor-add-hint">Press Enter to add another card. Save set also adds a completed card.</p>
+                        <button type="button" class="secondary-btn deck-editor-advanced" data-action="editor-add-card">Add card with images or options</button>
+                        <details class="deck-editor-bulk-panel">
+                            <summary>Paste multiple cards</summary>
+                            <p class="settings-hint">One card per line: Question :: Answer. You can also paste two columns from a spreadsheet.</p>
+                            <label for="deck-editor-bulk">Cards to add</label>
+                            <textarea id="deck-editor-bulk" rows="5" placeholder="Capital of France :: Paris :: geography"></textarea>
+                            <button class="secondary-btn" type="button" data-action="editor-bulk-add">Add pasted cards</button>
+                        </details>
+                    </section>
                     <div class="deck-editor-toolbar">
                         <label for="deck-editor-search">Find a card</label>
                         <input id="deck-editor-search" type="search" placeholder="Search terms, answers or tags">
                         <select id="deck-editor-filter" aria-label="Filter cards"><option value="all">All cards</option><option value="focus">Needs more recall practice</option><option value="weak">Accuracy below 75%</option><option value="images">With answer images</option><option value="attachments">With private attachments</option><option value="keywords">Definition keyword answers</option><option value="paused">Paused scheduled study</option><option value="starred">Starred</option></select>
-                        <button type="button" class="secondary-btn" data-action="editor-add-card">Add card</button>
                         <button id="deck-editor-undo" type="button" class="secondary-btn hidden" data-action="editor-undo-delete">Undo deletion</button>
                     </div>
-                    <details id="deck-editor-add-panel" class="deck-editor-add-panel">
-                        <summary><i class="fas fa-plus-circle" aria-hidden="true"></i> Add cards quickly</summary>
-                        <form id="deck-quick-add-form" class="deck-quick-add" autocomplete="off">
-                            <span class="deck-quick-add-label"><i class="fas fa-bolt"></i> Quick add</span>
-                            <label for="deck-quick-front" class="sr-only">Term</label>
-                            <input id="deck-quick-front" type="text" maxlength="5000" placeholder="Term or question">
-                            <label for="deck-quick-back" class="sr-only">Definition</label>
-                            <input id="deck-quick-back" type="text" maxlength="5000" placeholder="Definition or answer (Enter adds)">
-                            <button type="submit" class="primary-btn compact-btn"><i class="fas fa-plus"></i> Add</button>
-                        </form>
-                        <div class="deck-editor-bulk-panel">
-                            <p class="settings-hint">Paste rows or type Question :: Answer (up to 300).</p>
-                            <label for="deck-editor-bulk">Cards to add</label>
-                            <textarea id="deck-editor-bulk" rows="5" placeholder="Capital of France :: Paris :: geography"></textarea>
-                            <button class="secondary-btn" type="button" data-action="editor-bulk-add">Add pasted cards</button>
-                        </div>
-                    </details>
                     <p class="settings-hint">Paused cards skip scheduled study.</p>
                     <p id="deck-editor-count" role="status"></p>
                     <div id="deck-editor-cards"></div>

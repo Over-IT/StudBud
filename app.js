@@ -5102,8 +5102,6 @@
             if (filter) filter.value = initialFilter;
             const bulk = document.getElementById('deck-editor-bulk');
             if (bulk) bulk.value = '';
-            const addPanel = document.getElementById('deck-editor-add-panel');
-            if (addPanel) addPanel.open = !this.deckEditorDraft.cards.length || this.deckEditorDraft.cards.length < 4;
             if (resumed) {
                 this.deckEditorDraft = resumed.draft;
                 this.deckEditorExisting = resumed.existing;
@@ -5256,19 +5254,22 @@
             document.getElementById('deck-editor-count').textContent += ` · Added ${added.length}; skipped ${parsed.length - added.length} duplicates. Save changes to keep them.`;
         }
 
-        quickAddEditorCard() {
+        quickAddEditorCard(focus = true) {
             if (!this.deckEditorDraft) throw new Error('Open a set before adding cards.');
             const front = document.getElementById('deck-quick-front');
             const back = document.getElementById('deck-quick-back');
             const term = front.value.trim(), answer = back.value.trim();
-            if (!term) { front.focus(); return; }
-            if (!answer) { back.focus(); return; }
+            if (!term || !answer) {
+                document.getElementById('deck-editor-count').textContent = 'Enter both a term and an answer to add a card.';
+                (term ? back : front).focus();
+                return;
+            }
             this.deckEditorDraft.cards.push({ id: `card_${window.crypto.randomUUID()}`, front: term, back: answer, tags: [], repetitions: 0, interval: 0, easeFactor: 2.5 });
             front.value = '';
             back.value = '';
             this.renderDeckEditorCards();
             document.getElementById('deck-editor-count').textContent += ' · Added. Save changes to keep it.';
-            front.focus();
+            if (focus) front.focus();
         }
 
         copyEditorCard(cardId, reverse = false) {
@@ -5298,12 +5299,14 @@
             }
             const title = document.getElementById('deck-editor-title').value.trim();
             if (!title || title.length > 100) throw new Error('Set names must be between 1 and 100 characters.');
-            if (['deck-quick-front', 'deck-quick-back', 'deck-editor-bulk'].some(id => document.getElementById(id)?.value.trim())) {
-                throw new Error('Add the card or bulk text to the set before saving, or clear those fields. Your draft is still open.');
-            }
+            if (document.getElementById('deck-editor-bulk')?.value.trim()) throw new Error('Add the card or bulk text to the set before saving, or clear those fields. Your draft is still open.');
+            const quickFront = document.getElementById('deck-quick-front')?.value.trim();
+            const quickBack = document.getElementById('deck-quick-back')?.value.trim();
+            if (Boolean(quickFront) !== Boolean(quickBack)) throw new Error('Finish both sides of the card before saving, or clear the unfinished card. Your draft is still open.');
             const link = this.validatedDeckLink(document.getElementById('deck-editor-course').value, document.getElementById('deck-editor-assessment').value);
             const current = (AppState.get('flashcards') || []).find(deck => deck.id === draft.id);
             if (!current && this.deckEditorExisting) throw new Error('This set was removed while you were editing. Your draft cannot replace a removed set. Copy any text you need before discarding the draft.');
+            if (quickFront && quickBack) this.quickAddEditorCard(false);
             const cards = draft.cards.map(card => {
                 const latest = (current?.cards || []).find(item => item.id === card.id);
                 const original = this.deckEditorOriginalCards.get(card.id);

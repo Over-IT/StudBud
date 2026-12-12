@@ -1089,12 +1089,10 @@
             const res = this.game.res;
             if (!res || this.paused || this.question || this.over || this.countdown > 0) return;
             const note = this.testing && !this.limitedTestEnergy ? 'Admin test question · resources are unlimited' : `Correct answer: +${this.rewardAmount()} ${res.label}`;
-            const answer = correct => {
+            this.ask(correct => {
                 if (correct && !(this.testing && !this.limitedTestEnergy)) this.refill();
                 else if (correct === false) this.toast(`Wrong answer — no ${res.label.toLowerCase()}`, '#f87171');
-                if (correct && !this.over) this.ask(answer, note, true);
-            };
-            this.ask(answer, note, true);
+            }, note, true);
         }
 
         // Automatic triggers (mystery boxes, chests, pads) are blocked briefly after any question closes.

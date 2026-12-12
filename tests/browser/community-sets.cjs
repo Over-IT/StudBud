@@ -87,12 +87,14 @@ module.exports = async function runCommunitySetChecks(page) {
         await page.evaluate(() => window.NexusApp.openDeckEditor());
         assert.equal(await page.inputValue('#deck-editor-title'), 'Browser personal draft');
         assert.equal(await page.inputValue('#deck-quick-front'), 'My term');
+        assert.equal(await page.locator('#deck-quick-front').isVisible(), true, 'card entry is visible without expanding a panel');
         await page.locator('#deck-quick-back').press('Enter');
         await page.fill('#deck-quick-front', 'Second term');
         await page.fill('#deck-quick-back', 'Second answer');
-        await page.locator('#deck-quick-back').press('Enter');
         await page.locator('#deck-editor-modal button[type="submit"][form="deck-editor-form"]').click();
         await page.waitForFunction(() => window.NexusApp.AppState.get('flashcards').some(deck => deck.title === 'Browser personal draft'));
+        assert.deepEqual(await page.evaluate(() => window.NexusApp.AppState.get('flashcards').find(deck => deck.title === 'Browser personal draft').cards.map(card => card.front)),
+            ['My term', 'Second term'], 'saving includes the completed card without an extra Add click');
         await page.evaluate(() => {
             window.__communityBrowser.createdDeckId = window.NexusApp.AppState.get('flashcards').find(deck => deck.title === 'Browser personal draft').id;
         });

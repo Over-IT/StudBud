@@ -21,6 +21,15 @@ for (const file of ['multiplayerEngine.js', 'multiplayerGames.js', 'multiplayerG
 }
 const A = sandbox.window.StudBudArcade;
 {
+    const callbacks = [];
+    const s = { reward: 20, ask: callback => callbacks.push(callback), toast: noop };
+    const game = { s, researchCd: 0, cash: 0, intern: 0, pop: noop };
+    A.games.crypto.prototype.click.call(game, 'research', 0);
+    callbacks[0](true);
+    assert.equal(game.cash, 160, 'research still pays for a correct answer');
+    assert.equal(callbacks.length, 1, 'research does not automatically ask another question');
+}
+{
     const rim = [], flatStrips = [];
     const rockContext = new Proxy({
         createLinearGradient: () => ({ addColorStop: noop }),
@@ -665,9 +674,9 @@ for (const event of client.game.pending) authority.onEvent(event, { id: 'guest' 
 client.game.onState({ td: authority.snapshot() }, { id: 'host' });
 client.game.recharge(); const firstDefenseAnswer = client.answer; firstDefenseAnswer(true);
 assert.equal(client.game.pending[0].count, 1, 'the next accepted answer still uses the consecutive credit counter');
-assert.notEqual(client.answer, firstDefenseAnswer, 'correct defense answers open another question');
-const nextDefenseAnswer = client.answer; nextDefenseAnswer(null);
-assert.equal(client.answer, nextDefenseAnswer, 'exiting stops the defense question sequence');
+assert.equal(client.answer, firstDefenseAnswer, 'correct defense answers do not open another question');
+client.game.recharge();
+assert.notEqual(client.answer, firstDefenseAnswer, 'another defense question can be requested');
 client.game.draw(ctx, 390, 844);
 assert.ok(client.game.ui.rects.length >= 8, 'touch play exposes build, send, upgrade and answer controls');
 console.log('1v1/teams, player wallets, paid placement/upgrades/sends, path entry, kills, defeat, host authority, retries, acknowledgements and team-wide results passed.');

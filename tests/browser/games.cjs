@@ -64,19 +64,22 @@ async function runGameLayoutChecks(page) {
         try {
             const dialog = page.locator('#friend-challenge-dialog');
             await dialog.waitFor({ state: 'visible' });
+            assert.deepEqual(await dialog.locator('[name="mode"] option').evaluateAll(options => options.map(option => option.value)),
+                ['chess', 'skyline', 'river', 'market', 'miner', 'duel', 'shooter', 'defense'],
+                'challenges only offer games from the picker');
             await dialog.locator('[name="mode"]').selectOption('chess');
             assert.equal(await dialog.locator('[name="timeLimit"]').isVisible(), false);
             assert.equal(await dialog.locator('[name="chessClock"]').isVisible(), true);
             assert.equal(await dialog.locator('[name="questionReward"]').isVisible(), false);
-            await dialog.locator('[name="mode"]').selectOption('quizrace');
+            await dialog.locator('[name="mode"]').selectOption('shooter');
             await dialog.locator('[name="goalType"]').selectOption('points');
             await dialog.locator('[name="pointLimit"]').fill('7');
             assert.equal(await dialog.locator('[name="timeLimit"]').isVisible(), false);
-            assert.equal(await dialog.locator('[name="questionReward"]').isVisible(), false);
+            assert.equal(await dialog.locator('[name="questionReward"]').isVisible(), true);
             await dialog.locator('[type="submit"]').click();
             await page.waitForFunction(() => window.__challengeTest.room);
             const sent = await page.evaluate(() => ({ args: window.__challengeTest.args, route: window.__challengeTest.route }));
-            assert.equal(sent.args[3], 'quizrace');
+            assert.equal(sent.args[3], 'shooter');
             assert.equal(sent.args[4].goal_type, 'points');
             assert.equal(sent.args[4].point_limit, 7);
             assert.equal(sent.args[4].allow_late_join, false);
@@ -136,15 +139,7 @@ async function runGameLayoutChecks(page) {
         }, savedTouch);
     }
     assert.deepEqual(await page.locator('.multiplayer-mode-picker [data-mode]').evaluateAll(buttons => buttons.map(button => button.dataset.mode)),
-        ['classic', 'survival', 'quizrace', 'rush', 'quizlab', 'chess', 'skyline', 'river', 'market', 'miner', 'duel', 'shooter', 'defense']);
-    if (width === 1366) {
-        for (const [mode, name] of Object.entries(questionGameNames)) {
-            const button = page.locator(`.multiplayer-mode[data-mode="${mode}"]`);
-            assert.equal(await button.locator('strong').innerText(), name);
-            await button.click();
-            assert.equal(await page.locator('#multiplayer-preview-title').innerText(), name);
-        }
-    }
+        ['chess', 'skyline', 'river', 'market', 'miner', 'duel', 'shooter', 'defense']);
     if (width === 1366 || width === 320) {
         await page.locator('.multiplayer-mode[data-mode="shooter"]').click();
         await page.locator('#host-game-goal').selectOption('points');
